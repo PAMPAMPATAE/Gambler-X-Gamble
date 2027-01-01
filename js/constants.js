@@ -2,22 +2,21 @@ export const RESOURCES = ["wood", "stone", "brick", "papyrus", "glass"];
 export const SCIENCE_SYMBOLS = ["compass", "gear", "tablet"];
 
 export const RESOURCE_ICON = {
-  wood: "🪵",
-  stone: "🪨",
-  brick: "🧱",
-  papyrus: "📜",
-  paper: "📜",
-  glass: "🏺",
+  wood: "🗝️",
+  stone: "🧱",
+  brick: "🔌",
+  papyrus: "📄",
+  paper: "📄",
+  glass: "🔎",
   coin: "🪙"
 };
 
 export const SCIENCE_ICON = {
   compass: "🧭",
   gear: "⚙️",
-  tablet: "📜"
+  tablet: "📄"
 };
 
-// Number of Conflict tokens by player count (retail rulebook)
 export const CONFLICT_TOKENS_BY_PLAYERS = {
   2: 3,
   3: 3,
@@ -27,11 +26,10 @@ export const CONFLICT_TOKENS_BY_PLAYERS = {
   7: 6
 };
 
-// All 7 Wonders (5 stages each, built bottom-to-top)
 export const WONDERS = [
   {
     id: "giza",
-    name: "Giza",
+    name: "Giza Vault",
     stages: [
       { id: 0, count: 2, type: "same", vp: 4, effect: null },
       { id: 1, count: 2, type: "diff", vp: 5, effect: null },
@@ -42,7 +40,7 @@ export const WONDERS = [
   },
   {
     id: "rhodes",
-    name: "Rhodes",
+    name: "Rhodes Gate",
     stages: [
       { id: 0, count: 2, type: "same", vp: 4, effect: null },
       { id: 1, count: 2, type: "diff", vp: 4, effect: "shield" },
@@ -53,7 +51,7 @@ export const WONDERS = [
   },
   {
     id: "alexandria",
-    name: "Alexandria",
+    name: "Alexandria CCTV",
     stages: [
       { id: 0, count: 2, type: "same", vp: 4, effect: null },
       { id: 1, count: 2, type: "diff", vp: 3, effect: "any_deck" },
@@ -63,8 +61,8 @@ export const WONDERS = [
     ]
   },
   {
-    id: 4 - 1,
-    name: "Ephesus",
+    id: "ephesus",
+    name: "Ephesus Roulette",
     stages: [
       { id: 0, count: 2, type: "same", vp: 3, effect: null },
       { id: 1, count: 2, type: "diff", vp: 3, effect: "center_top" },
@@ -75,7 +73,7 @@ export const WONDERS = [
   },
   {
     id: "babylon",
-    name: "Babylon",
+    name: "Babylon Lounge",
     stages: [
       { id: 0, count: 2, type: "same", vp: 3, effect: null },
       { id: 1, count: 2, type: "diff", vp: 3, effect: "progress" },
@@ -86,7 +84,7 @@ export const WONDERS = [
   },
   {
     id: "olympia",
-    name: "Olympia",
+    name: "Olympia Pit",
     stages: [
       { id: 0, count: 2, type: "same", vp: 3, effect: null },
       { id: 1, count: 2, type: "diff", vp: 3, effect: "neighbors_top" },
@@ -97,7 +95,7 @@ export const WONDERS = [
   },
   {
     id: "halicarnassus",
-    name: "Halicarnassus",
+    name: "Halicarnassus Safe",
     stages: [
       { id: 0, count: 2, type: "same", vp: 3, effect: null },
       { id: 1, count: 2, type: "diff", vp: 3, effect: "pick_from_5" },
@@ -106,20 +104,20 @@ export const WONDERS = [
       { id: 4, count: 4, type: "same", vp: 7, effect: null }
     ]
   }
-].map((w, i) => (i === 3 ? { ...w, id: "ephesus" } : w));
+];
 
 export const PROGRESS_TOKENS = [
-  { id: "urbanism", name: "Urbanism", desc: "Free bonus card when drawing Grey/Yellow" },
-  { id: "arts", name: "Arts", desc: "+4 VP if Wonder unfinished, +6 if finished" },
-  { id: "engineering", name: "Engineering", desc: "Ignore identical/different resource rules" },
-  { id: "tactics", name: "Tactics", desc: "+2 Shields in battles" },
-  { id: "politics", name: "Politics", desc: "+1 VP per Cat symbol on Blue cards" },
-  { id: "strategy", name: "Strategy", desc: "+1 VP per Military Victory token" },
-  { id: "education", name: "Education", desc: "+2 VP per Progress token" },
-  { id: "culture", name: "Culture", desc: "+4 VP at end of game" },
-  { id: "economy", name: "Economy", desc: "Yellow Coin cards count as 2 wild resources" },
-  { id: "law", name: "Law", desc: "Counts as 1 extra Science symbol" },
-  { id: "architecture", name: "Architecture", desc: "+2 VP per constructed Wonder stage" }
+  { id: "urbanism", name: "Urbanism", desc: "โบนัสเมื่อเก็บอุปกรณ์หรือชิป" },
+  { id: "arts", name: "Arts", desc: "+4 แต้ม (ไม่ครบ 5 ด่าน) / +6 (ครบ 5 ด่าน)" },
+  { id: "engineering", name: "Engineering", desc: "ข้ามเงื่อนไขชุดอุปกรณ์ซ้ำ/ต่าง" },
+  { id: "tactics", name: "Tactics", desc: "+2 กำลังจู่โจมตอนปะทะ" },
+  { id: "politics", name: "Politics", desc: "+1 แต้มต่อการ์ดสายข่าวแมว" },
+  { id: "strategy", name: "Strategy", desc: "+1 แต้มต่อเหรียญจู่โจม" },
+  { id: "education", name: "Education", desc: "+2 แต้มต่อทักษะที่มี" },
+  { id: "culture", name: "Culture", desc: "+4 แต้มท้ายภารกิจ" },
+  { id: "economy", name: "Economy", desc: "ชิปติดสินบนนับเป็น 2 พลังอุปกรณ์" },
+  { id: "law", name: "Law", desc: "เพิ่มพลังถอดรหัส 1 แต้ม" },
+  { id: "architecture", name: "Architecture", desc: "+2 แต้มต่อด่านที่ปิดสำเร็จ" }
 ];
 
 export function shuffle(arr) {
@@ -131,12 +129,10 @@ export function shuffle(arr) {
   return a;
 }
 
-// Balanced pool scaled by player count (no synthetic grey-padding tail)
 export function buildSharedPool(playerCount) {
   const n = Math.min(7, Math.max(2, playerCount));
   const pool = [];
 
-  // Grey resources: balanced across all 5 types
   const greyPerType = Math.max(4, n * 2);
   RESOURCES.forEach((res) => {
     for (let i = 0; i < greyPerType; i++) {
@@ -144,13 +140,11 @@ export function buildSharedPool(playerCount) {
     }
   });
 
-  // Yellow wild coins
   const yellowCount = n * 4;
   for (let i = 0; i < yellowCount; i++) {
     pool.push({ color: "yellow", resource: "coin" });
   }
 
-  // Green science symbols
   const greenPerSymbol = Math.max(3, Math.ceil(n * 1.5));
   SCIENCE_SYMBOLS.forEach((sym) => {
     for (let i = 0; i < greenPerSymbol; i++) {
@@ -158,7 +152,6 @@ export function buildSharedPool(playerCount) {
     }
   });
 
-  // Blue VP cards (with and without Cat pawn)
   const blueSets = Math.max(2, n);
   for (let i = 0; i < blueSets; i++) {
     pool.push({ color: "blue", vp: 3, cat: false });
@@ -166,7 +159,6 @@ export function buildSharedPool(playerCount) {
     pool.push({ color: "blue", vp: 2, cat: true });
   }
 
-  // Red military cards (0, 1, and 2 horns)
   const redSets = Math.max(2, n);
   for (let i = 0; i < redSets; i++) {
     pool.push({ color: "red", shields: 1, horns: 0 });

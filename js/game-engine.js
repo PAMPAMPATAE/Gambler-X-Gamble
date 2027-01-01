@@ -4,8 +4,8 @@ import {
   CONFLICT_TOKENS_BY_PLAYERS,
   shuffle,
   dealGameDecks
-} from "./constants.js?v=23";
-import { WONDER_TH } from "./i18n.js?v=23";
+} from "./constants.js?v=27";
+import { CASINO_ZONE_TH } from "./i18n.js?v=27";
 
 export function createInitialDraftState(playerOrder, playerNames) {
   const picks = {};
@@ -45,7 +45,7 @@ export function createInitialGameState(playerOrder, playerNames, selectedWonderB
   const progressVisible = progressDeck.splice(0, 3);
   const conflictMax = CONFLICT_TOKENS_BY_PLAYERS[playerOrder.length] || 3;
 
-  const { decks, centerDeck } = dealGameDecks(playerOrder.length, 25);
+  const { decks, centerDeck } = dealGameDecks(playerOrder.length, 25, 36);
   const players = {};
 
   playerOrder.forEach((id, idx) => {
@@ -84,7 +84,7 @@ export function createInitialGameState(playerOrder, playerNames, selectedWonderB
     pendingProgressPickerId: null,
     winnerIds: [],
     finalScores: null,
-    log: ["เริ่มเกมแล้ว! เลือกการ์ดจากกองซ้าย กองกลาง หรือกองขวา"]
+    log: ["เริ่มภารกิจปิดคาสิโน! เลือกการ์ดจากกองซ้าย กองกลาง หรือกองขวา"]
   };
 }
 
@@ -184,7 +184,7 @@ function totalShields(player) {
 
 function resolveBattle(state) {
   const n = state.playerOrder.length;
-  const logs = ["⚔️ สรุปผลการรบ!"];
+  const logs = ["🚨 สัญญาณเตือนดัง! สรุปผลการปะทะในคาสิโน"];
 
   state.playerOrder.forEach((pid, i) => {
     const p = state.players[pid];
@@ -196,7 +196,7 @@ function resolveBattle(state) {
       if (s > os) {
         const gain = (s >= os * 2 || (os === 0 && s >= 2)) ? 2 : 1;
         p.militaryTokens += gain;
-        logs.push(`${p.name} ชนะ ได้โทเคนทหาร ${gain} อัน (${s} vs ${os})`);
+        logs.push(`${p.name} บุกสำเร็จ ได้เหรียญจู่โจม ${gain} (${s} vs ${os})`);
       }
     } else {
       const left = state.players[state.playerOrder[(i + 1) % n]];
@@ -206,7 +206,7 @@ function resolveBattle(state) {
       if (s > totalShields(right)) gain++;
       if (gain > 0) {
         p.militaryTokens += gain;
-        logs.push(`${p.name} ชนะ ได้โทเคนทหาร ${gain} อัน`);
+        logs.push(`${p.name} บุกสำเร็จ ได้เหรียญจู่โจม ${gain}`);
       }
     }
   });
@@ -257,17 +257,17 @@ export function applyCardChoice(state, playerId, source) {
   }
 
   const wonder = WONDERS.find((w) => w.id === player.wonderId);
-  const wonderLabel = WONDER_TH[wonder?.id] || wonder?.name || player.wonderName;
+  const zoneLabel = CASINO_ZONE_TH[wonder?.id] || wonder?.name || player.wonderName;
   const nextStage = wonder?.stages?.[player.stagesBuilt];
   if (nextStage && canBuildStage(player, nextStage)) {
     consumeResourcesForStage(player, nextStage, next.discardPile);
     player.stagesBuilt += 1;
-    next.log.unshift(`🏛️ ${player.name} สร้าง${wonderLabel} ขั้นที่ ${player.stagesBuilt} สำเร็จ!`);
+    next.log.unshift(`🎰 ${player.name} ปิดด่าน ${zoneLabel} ขั้นที่ ${player.stagesBuilt} สำเร็จ!`);
   }
 
   if (checkScienceSet(player) && (next.progressVisible.length > 0 || next.progressDeck.length > 0)) {
     next.pendingProgressPickerId = playerId;
-    next.log.unshift(`🔬 ${player.name} ได้รับสิทธิ์เลือกโทเคนความก้าวหน้า!`);
+    next.log.unshift(`🕵️ ${player.name} ได้รับสิทธิ์เลือกทักษะปิดบ่อน!`);
     return next;
   }
 
@@ -289,7 +289,7 @@ export function pickProgressToken(state, playerId, tokenIndex) {
   }
   if (chosen) {
     player.progressTokens.push(chosen);
-    next.log.unshift(`${player.name} เลือกโทเคนความก้าวหน้า: ${chosen.name}`);
+    next.log.unshift(`${player.name} เลือกทักษะ: ${chosen.name}`);
   }
   next.pendingProgressPickerId = null;
   return finishTurn(next);
@@ -327,7 +327,7 @@ function finishTurn(state) {
     state.finalScores = scores;
     const maxVp = Math.max(...Object.values(scores).map((s) => s.vp));
     state.winnerIds = Object.keys(scores).filter((id) => scores[id].vp === maxVp);
-    state.log.unshift("🏁 จบเกม! สรุปคะแนนสุดท้ายแล้ว");
+    state.log.unshift("🏁 ปิดคาสิโนสำเร็จ! สรุปคะแนนทีมแล้ว");
     return state;
   }
 

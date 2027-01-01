@@ -3,33 +3,36 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>7 Wonders Architects — ออนไลน์</title>
-  <link rel="stylesheet" href="css/styles.css?v=25" />
+  <title>ภารกิจปิดคาสิโน — ออนไลน์</title>
+  <link rel="stylesheet" href="css/styles.css?v=27" />
 </head>
-<body>
+<body class="theme-dark">
   <header class="topbar">
-    <h1>🏛️ 7 Wonders Architects</h1>
-    <div id="room-badge" class="badge hidden"></div>
+    <h1>🎰 ภารกิจปิดคาสิโน</h1>
+    <div class="topbar-actions">
+      <button id="btn-theme-toggle" type="button" class="btn secondary theme-btn">🌙 มืด</button>
+      <div id="room-badge" class="badge hidden"></div>
+    </div>
   </header>
 
   <!-- LOBBY VIEW -->
   <main id="lobby-view" class="panel">
     <div class="lobby-card">
-      <h2>เล่นออนไลน์ (2–7 ผู้เล่น)</h2>
+      <h2>รวมทีมปิดคาสิโน (2–7 คน)</h2>
       <div class="form-row">
-        <label for="player-name">ชื่อของคุณ</label>
-        <input id="player-name" type="text" placeholder="เช่น อเล็กซ์" maxlength="16" />
+        <label for="player-name">โค้ดเนมของคุณ</label>
+        <input id="player-name" type="text" placeholder="เช่น สายลับเรน" maxlength="16" />
       </div>
       <div class="form-row">
-        <label for="room-code">รหัสห้อง (เว้นว่างเพื่อสร้างใหม่)</label>
-        <input id="room-code" type="text" placeholder="เช่น GIZA" maxlength="8" style="text-transform:uppercase" />
+        <label for="room-code">รหัสห้อง (เว้นว่างเพื่อเปิดห้องใหม่)</label>
+        <input id="room-code" type="text" placeholder="เช่น RAID7" maxlength="8" style="text-transform:uppercase" />
       </div>
       <div class="btn-group">
-        <button id="btn-create" class="btn primary">สร้างห้อง</button>
-        <button id="btn-join" class="btn secondary">เข้าห้อง</button>
+        <button id="btn-create" class="btn primary">เปิดห้องภารกิจ</button>
+        <button id="btn-join" class="btn secondary">เข้าร่วมทีม</button>
       </div>
       <div class="form-row" style="margin-top:16px;">
-        <label for="bot-count">จำลองผู้เล่นในเครื่อง (รวมคุณ + บอท AI)</label>
+        <label for="bot-count">ซ้อมแผนในเครื่อง (รวมคุณ + บอท AI)</label>
         <select id="bot-count">
           <option value="2">2 คน (คุณ + บอท 1)</option>
           <option value="3">3 คน (คุณ + บอท 2)</option>
@@ -40,31 +43,31 @@
         </select>
       </div>
       <div class="btn-group">
-        <button id="btn-local" class="btn secondary">เริ่มโหมดจำลอง / เล่นกับบอท AI</button>
+        <button id="btn-local" class="btn secondary">เริ่มซ้อมกับบอท AI</button>
       </div>
       <p id="lobby-error" class="error-text"></p>
     </div>
 
     <div id="waiting-room" class="lobby-card hidden">
-      <h3>ห้องรอ — รหัส: <span id="display-room-code"></span></h3>
+      <h3>ห้องรวมพล — รหัส: <span id="display-room-code"></span></h3>
       <ul id="player-list"></ul>
       <div class="btn-group">
-        <button id="btn-start" class="btn primary hidden">เริ่มเกม</button>
-        <button id="btn-leave" class="btn danger">ออกจากห้อง</button>
+        <button id="btn-start" class="btn primary hidden">เริ่มภารกิจ</button>
+        <button id="btn-leave" class="btn danger">ถอนตัว</button>
       </div>
-      <p class="hint">แชร์รหัสห้องให้เพื่อน (รองรับ 2–7 ผู้เล่น)</p>
+      <p class="hint">ส่งรหัสห้องให้เพื่อนร่วมทีม (รองรับ 2–7 ผู้เล่น)</p>
     </div>
   </main>
 
-  <!-- WONDER DRAFT PHASE VIEW -->
+  <!-- ZONE DRAFT PHASE VIEW -->
   <main id="draft-view" class="hidden panel-wide">
     <section class="lobby-card">
       <div class="draft-header">
         <div>
-          <h2>เลือกสิ่งมหัศจรรย์ (7 แห่ง)</h2>
+          <h2>เลือกโซนเป้าหมายในคาสิโน (7 โซน)</h2>
           <p id="draft-status" class="hint"></p>
         </div>
-        <button id="btn-host-proceed" class="btn primary hidden">เริ่มเล่นเกม</button>
+        <button id="btn-host-proceed" class="btn primary hidden">บุกคาสิโนเลย</button>
       </div>
       <div id="wonder-draft-grid" class="wonder-draft-grid"></div>
       <p id="draft-error" class="error-text"></p>
@@ -74,29 +77,29 @@
   <!-- GAME VIEW -->
   <main id="game-view" class="hidden">
     <div class="table-stage">
-      <!-- Floating Cat Token that moves onto the owner's seat pod -->
-      <div id="cat-token" class="cat-token" title="โทเคนแมว (ผู้ถือดูการ์ดกองกลางได้)">🐈</div>
+      <!-- Floating Boss/Tipster Cat Token -->
+      <div id="cat-token" class="cat-token" title="สายข่าวแมว (ผู้ถือแอบดูแฟ้มกองกลางได้)">🐈</div>
 
       <section class="table-center">
         <div class="status-bar">
           <span id="turn-indicator"></span>
-          <span id="cat-home-slot" class="cat-home-slot">🐈 กลาง</span>
+          <span id="cat-home-slot" class="cat-home-slot">🐈 กองกลาง</span>
         </div>
 
         <div class="peace-row">
-          <span class="peace-label">🕊️ / ⚔️</span>
+          <span class="peace-label">🕊️ สงบ / 🚨 สัญญาณเตือน</span>
           <div id="peace-tokens" class="peace-tokens"></div>
         </div>
 
         <div class="center-row">
           <div class="card-slot middle-deck-slot" id="slot-center">
-            <span class="slot-label">กองกลาง</span>
+            <span class="slot-label">กองกลาง (แฟ้มลับ)</span>
             <button id="btn-draw-center" type="button" class="card-btn card-back"></button>
             <span id="center-deck-count" class="middle-deck-count">0 ใบ</span>
           </div>
 
           <div class="progress-area">
-            <h4>โทเคนความก้าวหน้า</h4>
+            <h4>หลักฐาน / ทักษะปิดบ่อน</h4>
             <div id="progress-pool" class="token-row"></div>
           </div>
         </div>
@@ -108,12 +111,12 @@
     <section id="player-inspector" class="inspector-panel hidden"></section>
 
     <section class="log-panel">
-      <h4>บันทึกการเล่น</h4>
+      <h4>บันทึกปฏิบัติการ</h4>
       <div id="game-log"></div>
     </section>
   </main>
 
-  <!-- MODAL (Progress Token Pick / Game Over) -->
+  <!-- MODAL -->
   <div id="modal-overlay" class="modal-overlay hidden">
     <div id="modal-content" class="modal-box"></div>
   </div>
@@ -140,6 +143,6 @@
       showFatal("PROMISE ERROR: " + reason);
     });
   </script>
-  <script type="module" src="js/main.js?v=25"></script>
+  <script type="module" src="js/main.js?v=27"></script>
 </body>
 </html>

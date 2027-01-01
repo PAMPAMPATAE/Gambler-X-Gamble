@@ -1,12 +1,12 @@
-import { WONDERS, RESOURCE_ICON } from "./constants.js?v=27";
+import { WONDERS, RESOURCE_ICON } from "./constants.js?v=28";
 import {
   CASINO_ZONE_TH,
   CASINO_TAG_TH,
   CASINO_ABILITY_TH,
   EVIDENCE_TH,
   PROGRESS_TH
-} from "./i18n.js?v=27";
-import { getDeckIndicesForSeat, canFinalizeDraft } from "./game-engine.js?v=27";
+} from "./i18n.js?v=28";
+import { getDeckIndicesForSeat, canFinalizeDraft } from "./game-engine.js?v=28";
 
 let inspectedPlayerId = null;
 
@@ -18,117 +18,53 @@ const PROGRESS_CATEGORIES = [
 ];
 
 const SCIENCE_SYMBOLS = [
-  { key: "compass", icon: "🧭", label: "เข็มทิศ" },
-  { key: "gear", icon: "⚙️", label: "เฟือง" },
-  { key: "tablet", icon: "📄", label: "แฟ้ม" }
+  { key: "compass", icon: "📡", label: "เรดาร์" },
+  { key: "gear", icon: "🎛️", label: "แผงวงจร" },
+  { key: "tablet", icon: "💾", label: "ข้อมูล" }
 ];
 
-const ZONE_META = {
-  rhodes: { color: "#ef4444", wood: "#7c5836", glow: "rgba(239, 68, 68, 0.35)" },
-  halicarnassus: { color: "#a855f7", wood: "#7c5836", glow: "rgba(168, 85, 247, 0.35)" },
-  giza: { color: "#f97316", wood: "#8a623a", glow: "rgba(249, 115, 22, 0.35)" },
-  ephesus: { color: "#f43f5e", wood: "#7c5836", glow: "rgba(244, 63, 94, 0.35)" },
-  olympia: { color: "#eab308", wood: "#855e36", glow: "rgba(234, 179, 8, 0.35)" },
-  babylon: { color: "#22c55e", wood: "#6e5235", glow: "rgba(34, 197, 94, 0.35)" },
-  alexandria: { color: "#3b82f6", wood: "#755537", glow: "rgba(59, 130, 246, 0.35)" }
+const SECTOR_STYLE = {
+  giza: { color: "#f59e0b", badge: "VIP", grid: "3x2" },
+  rhodes: { color: "#ef4444", badge: "GATE", grid: "lane" },
+  alexandria: { color: "#3b82f6", badge: "CCTV", grid: "tower" },
+  ephesus: { color: "#ec4899", badge: "WHEEL", grid: "ring" },
+  babylon: { color: "#22c55e", badge: "LOUNGE", grid: "deck" },
+  olympia: { color: "#eab308", badge: "PIT", grid: "table" },
+  halicarnassus: { color: "#a855f7", badge: "VAULT", grid: "vault" }
 };
 
-function renderZoneSilhouettePaths(zoneId, fill = "currentColor") {
-  switch (zoneId) {
-    case "rhodes":
-      return `
-        <rect x="26" y="182" width="66" height="22" rx="2" fill="${fill}" />
-        <rect x="168" y="182" width="66" height="22" rx="2" fill="${fill}" />
-        <circle cx="130" cy="30" r="16" fill="${fill}" />
-        <path d="M98,66 Q130,48 162,66 L176,104 Q166,118 152,110 L146,92 L146,136 L160,192 L136,192 L128,144 L120,192 L96,192 L112,136 L112,92 L104,112 Q88,118 82,102 Z" fill="${fill}" />
-      `;
-    case "halicarnassus":
-      return `
-        <rect x="44" y="180" width="172" height="24" rx="2" fill="${fill}" />
-        <polygon points="130,14 206,78 54,78" fill="${fill}" />
-        <rect x="52" y="92" width="156" height="88" fill="${fill}" />
-      `;
-    case "giza":
-      return `<polygon points="130,14 242,202 18,202" fill="${fill}" />`;
-    case "ephesus":
-      return `
-        <rect x="30" y="184" width="200" height="20" rx="2" fill="${fill}" />
-        <polygon points="130,16 238,76 22,76" fill="${fill}" />
-        <rect x="60" y="90" width="20" height="94" fill="${fill}" />
-        <rect x="120" y="90" width="20" height="94" fill="${fill}" />
-        <rect x="180" y="90" width="20" height="94" fill="${fill}" />
-      `;
-    case "olympia":
-      return `
-        <rect x="36" y="182" width="188" height="22" rx="2" fill="${fill}" />
-        <rect x="46" y="24" width="168" height="158" rx="6" fill="${fill}" />
-      `;
-    case "babylon":
-      return `
-        <rect x="26" y="168" width="208" height="36" rx="3" fill="${fill}" />
-        <rect x="40" y="138" width="180" height="30" rx="3" fill="${fill}" />
-        <rect x="54" y="108" width="152" height="30" rx="3" fill="${fill}" />
-      `;
-    case "alexandria":
-    default:
-      return `
-        <rect x="24" y="186" width="212" height="18" rx="2" fill="${fill}" />
-        <polygon points="62,186 78,128 182,128 198,186" fill="${fill}" />
-        <rect x="110" y="34" width="40" height="34" rx="4" fill="${fill}" />
-        <polygon points="130,10 156,34 104,34" fill="${fill}" />
-      `;
-  }
-}
-
-function renderScaffoldingFrame(zoneId, woodColor) {
-  const baseBeam = `<rect x="16" y="172" width="228" height="28" rx="4" fill="${woodColor}" opacity="0.86" />`;
-  const roofPediment = `<polygon points="130,12 246,72 14,72" fill="${woodColor}" opacity="0.88" />`;
-
-  if (zoneId === "giza") {
-    return `<polygon points="130,10 246,202 14,202" fill="${woodColor}" opacity="0.72" />`;
-  }
-  if (zoneId === "babylon") {
-    return `
-      <rect x="22" y="154" width="216" height="46" rx="4" fill="${woodColor}" opacity="0.8" />
-      <rect x="42" y="114" width="176" height="40" rx="4" fill="${woodColor}" opacity="0.76" />
-      <rect x="64" y="74" width="132" height="40" rx="4" fill="${woodColor}" opacity="0.72" />
-    `;
-  }
-  return `
-    ${roofPediment}
-    <rect x="34" y="72" width="24" height="102" fill="${woodColor}" opacity="0.68" />
-    <rect x="118" y="72" width="24" height="102" fill="${woodColor}" opacity="0.68" />
-    <rect x="202" y="72" width="24" height="102" fill="${woodColor}" opacity="0.68" />
-    ${baseBeam}
-  `;
-}
-
 export function renderZoneDraftSvg(zoneId) {
-  const meta = ZONE_META[zoneId] || { color: "#eab308", glow: "rgba(234, 179, 8, 0.25)" };
+  const meta = SECTOR_STYLE[zoneId] || SECTOR_STYLE.giza;
   return `
-    <svg viewBox="0 0 260 212" class="wonder-svg" style="color:${meta.color};filter:drop-shadow(0 4px 10px ${meta.glow});" aria-hidden="true">
-      ${renderZoneSilhouettePaths(zoneId, "currentColor")}
+    <svg viewBox="0 0 260 120" class="wonder-svg" aria-hidden="true">
+      <rect x="10" y="10" width="240" height="100" rx="12" fill="#111827" stroke="${meta.color}" stroke-width="2.5" stroke-dasharray="6 4" />
+      <circle cx="58" cy="60" r="24" fill="none" stroke="${meta.color}" stroke-width="3" />
+      <rect x="100" y="28" width="134" height="24" rx="6" fill="${meta.color}" opacity="0.22" stroke="${meta.color}" />
+      <rect x="100" y="64" width="84" height="28" rx="6" fill="${meta.color}" opacity="0.14" stroke="${meta.color}" />
+      <text x="58" y="65" text-anchor="middle" fill="#f9fafb" font-size="11" font-weight="800">${meta.badge}</text>
+      <text x="167" y="45" text-anchor="middle" fill="#fde68a" font-size="11" font-weight="800">RAID BLUEPRINT</text>
+      <text x="142" y="83" text-anchor="middle" fill="#e5e7eb" font-size="10" font-weight="700">5 CHECKPOINTS</text>
     </svg>
   `;
 }
 
 function formatCard(card, hidden = false) {
   if (!card) return "ว่าง";
-  if (hidden) return "❓ คว่ำอยู่";
+  if (hidden) return "🔒 เข้ารหัส";
   if (card.color === "grey") {
     const label = EVIDENCE_TH[card.resource] || card.resource;
     return `${RESOURCE_ICON[card.resource] || "⚙️"}<br>${label}`;
   }
   if (card.color === "yellow") return `🪙<br>ชิปติดสินบน`;
   if (card.color === "blue") return `🏆 ${card.vp} แต้ม${card.cat ? "<br>🐈 สายข่าว" : ""}`;
-  if (card.color === "green") return `🕵️<br>${card.symbol.toUpperCase()}`;
+  if (card.color === "green") return `💾<br>${card.symbol.toUpperCase()}`;
   if (card.color === "red") return `🚨 ${card.shields}<br>${"📯".repeat(card.horns)}`;
   return card.color;
 }
 
 function stageEffectBadge(effect) {
   if (effect === "shield") return "🚨";
-  if (effect === "science") return "🕵️";
+  if (effect === "science") return "💾";
   if (effect === "cat") return "🐈";
   if (effect === "coin") return "🪙";
   return "🎰";
@@ -139,44 +75,40 @@ function stageConditionSign(stage) {
   return `${stage.count}${op}`;
 }
 
-function getMonumentTiles(zoneId) {
-  if (zoneId === "giza") {
-    return [
-      { x: 46, y: 146, w: 46, h: 42 },
-      { x: 107, y: 146, w: 46, h: 42 },
-      { x: 168, y: 146, w: 46, h: 42 },
-      { x: 84, y: 98, w: 92, h: 38 },
-      { x: 102, y: 42, w: 56, h: 44 }
-    ];
-  }
-  return [
-    { x: 34, y: 94, w: 54, h: 62 },
-    { x: 103, y: 94, w: 54, h: 62 },
-    { x: 172, y: 94, w: 54, h: 62 },
-    { x: 94, y: 164, w: 72, h: 36 },
-    { x: 98, y: 26, w: 64, h: 44 }
-  ];
-}
-
 function renderZoneMonumentSvg(wonder, player) {
-  const tiles = getMonumentTiles(wonder?.id);
+  const meta = SECTOR_STYLE[wonder?.id] || SECTOR_STYLE.giza;
+  const tagText = CASINO_TAG_TH[wonder?.id] || wonder?.code || "SECTOR";
   const stages = wonder?.stages || [];
-  const meta = ZONE_META[wonder?.id] || { color: "#eab308", wood: "#7c5836", glow: "rgba(234, 179, 8, 0.25)" };
-  const tagText = CASINO_TAG_TH[wonder?.id] || wonder?.id || "";
 
-  const slotMarkup = stages
+  // Casino floor-plan raid nodes (not temple columns)
+  const nodes = [
+    { x: 18, y: 26, w: 66, h: 64 },
+    { x: 97, y: 26, w: 66, h: 64 },
+    { x: 176, y: 26, w: 66, h: 64 },
+    { x: 42, y: 122, w: 80, h: 60 },
+    { x: 138, y: 122, w: 80, h: 60 }
+  ];
+
+  const nodeMarkup = stages
     .map((s, idx) => {
-      const tile = tiles[idx] || tiles[tiles.length - 1];
-      const built = idx < player.stagesBuilt;
+      const n = nodes[idx] || nodes[nodes.length - 1];
+      const closed = idx < player.stagesBuilt;
       const cond = stageConditionSign(s);
       const badge = stageEffectBadge(s.effect);
-      const midX = tile.x + tile.w / 2;
-
       return `
-        <g class="wonder-slot-shape ${built ? "built" : ""}">
-          <rect x="${tile.x}" y="${tile.y}" width="${tile.w}" height="${tile.h}" rx="6" fill="${built ? "#eab308" : "#18181b"}" stroke="${built ? "#fef08a" : "#d6d3d1"}" stroke-width="2" />
-          <text x="${midX}" y="${tile.y + tile.h * 0.38}" text-anchor="middle" fill="${built ? "#1c1917" : "#fafaf9"}" font-size="13" font-weight="900">${cond}</text>
-          <text x="${midX}" y="${tile.y + tile.h * 0.82}" text-anchor="middle" fill="${built ? "#292524" : "#fde047"}" font-size="12" font-weight="800">${s.vp} ${badge}</text>
+        <g class="wonder-slot-shape ${closed ? "built" : ""}">
+          <rect x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" rx="10"
+            fill="${closed ? meta.color : "#0f172a"}"
+            stroke="${closed ? "#fef08a" : meta.color}"
+            stroke-width="2.2" />
+          <text x="${n.x + n.w / 2}" y="${n.y + 24}" text-anchor="middle"
+            fill="${closed ? "#111827" : "#f8fafc"}" font-size="13" font-weight="900">
+            ${closed ? "LOCKED" : cond}
+          </text>
+          <text x="${n.x + n.w / 2}" y="${n.y + 47}" text-anchor="middle"
+            fill="${closed ? "#111827" : "#fde047"}" font-size="12" font-weight="800">
+            ${s.vp} PTS ${badge}
+          </text>
         </g>
       `;
     })
@@ -185,12 +117,13 @@ function renderZoneMonumentSvg(wonder, player) {
   return `
     <div class="wonder-monument-frame">
       <div class="wonder-graffiti-bg">${tagText}</div>
-      <svg viewBox="0 0 260 212" class="wonder-monument-svg" aria-label="${CASINO_ZONE_TH[wonder?.id] || wonder?.name}">
-        <g opacity="0.22" style="color:${meta.color};filter:drop-shadow(0 0 6px ${meta.glow});">
-          ${renderZoneSilhouettePaths(wonder?.id, "currentColor")}
-        </g>
-        ${renderScaffoldingFrame(wonder?.id, meta.wood)}
-        ${slotMarkup}
+      <svg viewBox="0 0 260 204" class="wonder-monument-svg" aria-label="${CASINO_ZONE_TH[wonder?.id] || wonder?.name}">
+        <rect x="6" y="6" width="248" height="192" rx="14" fill="none" stroke="${meta.color}" stroke-opacity="0.35" stroke-width="1.5" stroke-dasharray="8 6" />
+        <line x1="84" y1="58" x2="97" y2="58" stroke="${meta.color}" stroke-width="2" />
+        <line x1="163" y1="58" x2="176" y2="58" stroke="${meta.color}" stroke-width="2" />
+        <line x1="130" y1="90" x2="82" y2="122" stroke="${meta.color}" stroke-width="2" stroke-dasharray="4 4" />
+        <line x1="130" y1="90" x2="178" y2="122" stroke="${meta.color}" stroke-width="2" stroke-dasharray="4 4" />
+        ${nodeMarkup}
       </svg>
     </div>
   `;
@@ -231,8 +164,8 @@ function renderPlayerDeck(deckCards, sourceRole, canDrawThisDeck) {
   const roleTag = sourceRole === "left" ? " (ซ้าย)" : sourceRole === "right" ? " (ขวา)" : "";
 
   return `
-    <div class="player-deck-slot" title="กองไพ่${roleTag} (${count} ใบ)">
-      <div class="player-deck-label">กองไพ่${roleTag}</div>
+    <div class="player-deck-slot" title="แฟ้ม${roleTag} (${count} ใบ)">
+      <div class="player-deck-label">แฟ้ม${roleTag}</div>
       <button type="button" class="player-deck-btn ${cls} ${canDrawThisDeck ? "drawable" : ""}" ${canDrawThisDeck ? "" : "disabled"}>${label}</button>
       <div class="player-deck-count">${count} ใบ</div>
     </div>
@@ -271,7 +204,7 @@ function renderSideDock(player) {
         <div class="material-chip" title="บัญชีลับ/เลนส์แฮ็ก"><span>📄</span><span>${docsTotal}</span></div>
         <div class="material-chip coin" style="grid-column: span 2;" title="ชิปติดสินบน"><span>🪙</span><span>${player.coins}</span></div>
       </div>
-      <div class="dock-section-title">ถอดรหัส (${(player.science || []).length})</div>
+      <div class="dock-section-title">เจาะระบบ (${(player.science || []).length})</div>
       <div class="science-grid">${scienceHtml}</div>
       <div class="dock-section-title">กำลังจู่โจม ${soldiers.length ? `(${soldiers.length})` : ""}</div>
       <div class="soldier-strip">${soldierHtml}</div>
@@ -342,7 +275,7 @@ export function renderDraft(room, roomId, myId, onClaimWonder, onHostProceed) {
       <div>
         <div class="wonder-shape-box">${renderZoneDraftSvg(wonder.id)}</div>
         <div class="wonder-pick-title">🎰 ${CASINO_ZONE_TH[wonder.id] || wonder.name}</div>
-        <div class="wonder-pick-meta">5 ด่าน • แต้มรวม ${totalVp}</div>
+        <div class="wonder-pick-meta">5 จุดตรวจ • แต้มรวม ${totalVp}</div>
         <div class="wonder-pick-ability">${CASINO_ABILITY_TH[wonder.id] || ""}</div>
       </div>
       <div>

@@ -12,9 +12,9 @@ export const RESOURCE_ICON = {
 };
 
 export const SCIENCE_ICON = {
-  compass: "🧭",
-  gear: "⚙️",
-  tablet: "📄"
+  compass: "📡",
+  gear: "🎛️",
+  tablet: "💾"
 };
 
 export const CONFLICT_TOKENS_BY_PLAYERS = {
@@ -26,10 +26,13 @@ export const CONFLICT_TOKENS_BY_PLAYERS = {
   7: 6
 };
 
+// 7 Casino Sectors (5 raid checkpoints each)
 export const WONDERS = [
   {
     id: "giza",
-    name: "Giza Vault",
+    name: "VIP High-Roller Pyramid",
+    code: "SEC-01",
+    accent: "#f59e0b",
     stages: [
       { id: 0, count: 2, type: "same", vp: 4, effect: null },
       { id: 1, count: 2, type: "diff", vp: 5, effect: null },
@@ -40,7 +43,9 @@ export const WONDERS = [
   },
   {
     id: "rhodes",
-    name: "Rhodes Gate",
+    name: "Main Gate & Bouncers",
+    code: "SEC-02",
+    accent: "#ef4444",
     stages: [
       { id: 0, count: 2, type: "same", vp: 4, effect: null },
       { id: 1, count: 2, type: "diff", vp: 4, effect: "shield" },
@@ -51,7 +56,9 @@ export const WONDERS = [
   },
   {
     id: "alexandria",
-    name: "Alexandria CCTV",
+    name: "CCTV Control Tower",
+    code: "SEC-03",
+    accent: "#3b82f6",
     stages: [
       { id: 0, count: 2, type: "same", vp: 4, effect: null },
       { id: 1, count: 2, type: "diff", vp: 3, effect: "any_deck" },
@@ -62,7 +69,9 @@ export const WONDERS = [
   },
   {
     id: "ephesus",
-    name: "Ephesus Roulette",
+    name: "Grand Roulette Hall",
+    code: "SEC-04",
+    accent: "#ec4899",
     stages: [
       { id: 0, count: 2, type: "same", vp: 3, effect: null },
       { id: 1, count: 2, type: "diff", vp: 3, effect: "center_top" },
@@ -73,7 +82,9 @@ export const WONDERS = [
   },
   {
     id: "babylon",
-    name: "Babylon Lounge",
+    name: "Sky Lounge & Bar",
+    code: "SEC-05",
+    accent: "#22c55e",
     stages: [
       { id: 0, count: 2, type: "same", vp: 3, effect: null },
       { id: 1, count: 2, type: "diff", vp: 3, effect: "progress" },
@@ -84,7 +95,9 @@ export const WONDERS = [
   },
   {
     id: "olympia",
-    name: "Olympia Pit",
+    name: "Poker Arena Pit",
+    code: "SEC-06",
+    accent: "#eab308",
     stages: [
       { id: 0, count: 2, type: "same", vp: 3, effect: null },
       { id: 1, count: 2, type: "diff", vp: 3, effect: "neighbors_top" },
@@ -95,7 +108,9 @@ export const WONDERS = [
   },
   {
     id: "halicarnassus",
-    name: "Halicarnassus Safe",
+    name: "Subterranean Cash Vault",
+    code: "SEC-07",
+    accent: "#a855f7",
     stages: [
       { id: 0, count: 2, type: "same", vp: 3, effect: null },
       { id: 1, count: 2, type: "diff", vp: 3, effect: "pick_from_5" },

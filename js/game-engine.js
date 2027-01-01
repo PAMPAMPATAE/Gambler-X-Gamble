@@ -1,336 +1,223 @@
-import {
-  WONDERS,
-  PROGRESS_TOKENS,
-  CONFLICT_TOKENS_BY_PLAYERS,
-  shuffle,
-  dealGameDecks
-} from "./constants.js?v=27";
-import { CASINO_ZONE_TH } from "./i18n.js?v=27";
+import { STARTING_CHIPS, ANTE_COST, MAX_ROUNDS, CASINO_SECTORS, AGENT_ROLES, buildDeck } from "./constants.js?v=31";
 
-export function createInitialDraftState(playerOrder, playerNames) {
-  const picks = {};
-  playerOrder.forEach((id) => {
-    picks[id] = null;
-  });
-
-  return {
-    phase: "draft",
-    playerOrder,
-    playerNames,
-    availableWonderIds: WONDERS.map((w) => w.id),
-    picks
-  };
-}
-
-export function canFinalizeDraft(draftState) {
-  if (!draftState || draftState.phase !== "draft") return false;
-  return draftState.playerOrder.every((pid) => Boolean(draftState.picks?.[pid]));
-}
-
-export function createInitialGameState(playerOrder, playerNames, selectedWonderByPlayer = null) {
-  const allWonders = shuffle(WONDERS);
-  const usedIds = new Set();
-
-  const chosenWonders = playerOrder.map((id, idx) => {
-    const requestedId = selectedWonderByPlayer?.[id];
-    const match = requestedId && !usedIds.has(requestedId)
-      ? WONDERS.find((w) => w.id === requestedId)
-      : null;
-    const wonder = match || allWonders.find((w) => !usedIds.has(w.id)) || WONDERS[idx % WONDERS.length];
-    usedIds.add(wonder.id);
-    return wonder;
-  });
-
-  const progressDeck = shuffle(PROGRESS_TOKENS);
-  const progressVisible = progressDeck.splice(0, 3);
-  const conflictMax = CONFLICT_TOKENS_BY_PLAYERS[playerOrder.length] || 3;
-
-  const { decks, centerDeck } = dealGameDecks(playerOrder.length, 25, 36);
+export function createInitialGameState(playerOrder, playerNames) {
   const players = {};
-
   playerOrder.forEach((id, idx) => {
-    const wonder = chosenWonders[idx];
     players[id] = {
       id,
       name: playerNames[id],
-      seat: idx,
-      wonderId: wonder.id,
-      wonderName: wonder.name,
-      stagesBuilt: 0,
-      resources: [],
-      coins: 0,
-      science: [],
-      blueVp: 0,
-      catCards: 0,
-      redCards: [],
-      militaryTokens: 0,
-      progressTokens: []
+      role: AGENT_ROLES[idx % AGENT_ROLES.length],
+      chips: STARTING_CHIPS,
+      bet: 0,
+      card: null,
+      folded: false,
+      allIn: false,
+      busted: false
     };
   });
 
-  return {
+  const state = {
     phase: "playing",
+    round: 1,
+    maxRounds: MAX_ROUNDS,
+    heat: 0,
+    maxHeat: 5,
+    tipsterId: null,
     playerOrder,
     players,
-    decks,
-    centerDeck,
-    discardPile: [],
-    progressDeck,
-    progressVisible,
-    conflictFlipped: 0,
-    conflictMax,
+    pot: 0,
+    currentBet: 0,
     turnIndex: 0,
-    catOwnerId: null,
-    pendingProgressPickerId: null,
+    actedIds: [],
+    lastRoundSummary: null,
     winnerIds: [],
-    finalScores: null,
-    log: ["เริ่มภารกิจปิดคาสิโน! เลือกการ์ดจากกองซ้าย กองกลาง หรือกองขวา"]
+    log: ["เริ่มภารกิจปิดคาสิโน (Gambler X Gamble)! วางชิปเปิดโต๊ะคนละ 1 🪙"]
   };
+
+  return startRound(state);
 }
 
-export function getDeckIndicesForSeat(seat, playerCount) {
-  return {
-    left: seat,
-    right: (seat - 1 + playerCount) % playerCount
-  };
-}
+export function startRound(prev) {
+  const next = JSON.parse(JSON.stringify(prev));
+  const deck = buildDeck();
+  next.pot = 0;
+  next.currentBet = ANTE_COST;
+  next.actedIds = [];
+  next.lastRoundSummary = null;
 
-function getTokenId(t) {
-  return typeof t === "string" ? t : t?.id;
-}
-
-export function canBuildStage(player, stage) {
-  const tokens = player.progressTokens || [];
-  const hasEngineering = tokens.some((t) => getTokenId(t) === "engineering");
-  const hasEconomy = tokens.some((t) => getTokenId(t) === "economy");
-  const coinPower = (player.coins || 0) * (hasEconomy ? 2 : 1);
-  const resources = player.resources || [];
-
-  if (hasEngineering) {
-    return resources.length + coinPower >= stage.count;
+  const activePlayers = next.playerOrder.filter((id) => next.players[id].chips > 0);
+  if (activePlayers.length <= 1 || next.round > next.maxRounds) {
+    return finishGame(next);
   }
 
-  const counts = {};
-  for (const r of resources) counts[r] = (counts[r] || 0) + 1;
-
-  if (stage.type === "same") {
-    const maxSame = Object.values(counts).reduce((m, v) => Math.max(m, v), 0);
-    return maxSame + coinPower >= stage.count;
-  }
-  const distinct = Object.keys(counts).length;
-  return distinct + coinPower >= stage.count;
-}
-
-function consumeResourcesForStage(player, stage, discardPile) {
-  const needed = stage.count;
-  const spent = [];
-
-  if (stage.type === "same") {
-    const counts = {};
-    player.resources.forEach((r) => (counts[r] = (counts[r] || 0) + 1));
-    const bestRes = Object.entries(counts).sort((a, b) => b[1] - a[1])[0]?.[0];
-    if (bestRes) {
-      while (spent.length < needed && player.resources.includes(bestRes)) {
-        const idx = player.resources.indexOf(bestRes);
-        const removed = player.resources.splice(idx, 1)[0];
-        spent.push(removed);
-        discardPile.push({ color: "grey", resource: removed });
-      }
+  next.playerOrder.forEach((id) => {
+    const p = next.players[id];
+    if (p.chips <= 0) {
+      p.busted = true;
+      p.folded = true;
+      p.card = null;
+      p.bet = 0;
+      return;
     }
-  } else {
-    const seen = new Set();
-    for (let i = player.resources.length - 1; i >= 0 && spent.length < needed; i--) {
-      const r = player.resources[i];
-      if (!seen.has(r)) {
-        seen.add(r);
-        spent.push(player.resources.splice(i, 1)[0]);
-        discardPile.push({ color: "grey", resource: r });
-      }
-    }
-  }
-
-  while (spent.length < needed && player.coins > 0) {
-    player.coins -= 1;
-    spent.push("coin");
-    discardPile.push({ color: "yellow", resource: "coin" });
-  }
-}
-
-function checkScienceSet(player) {
-  const counts = {};
-  (player.science || []).forEach((s) => (counts[s] = (counts[s] || 0) + 1));
-  const pair = Object.entries(counts).find(([, c]) => c >= 2);
-  if (pair) {
-    for (let i = 0; i < 2; i++) player.science.splice(player.science.indexOf(pair[0]), 1);
-    return true;
-  }
-  const unique = Object.keys(counts);
-  if (unique.length >= 3) {
-    unique.slice(0, 3).forEach((s) => player.science.splice(player.science.indexOf(s), 1));
-    return true;
-  }
-  return false;
-}
-
-function totalShields(player) {
-  const wonder = WONDERS.find((w) => w.id === player.wonderId);
-  let shields = (player.redCards || []).reduce((sum, c) => sum + (c.shields || 0), 0);
-  if ((player.progressTokens || []).some((t) => getTokenId(t) === "tactics")) shields += 2;
-  for (let i = 0; i < player.stagesBuilt; i++) {
-    if (wonder?.stages?.[i]?.effect === "shield") shields += 1;
-  }
-  return shields;
-}
-
-function resolveBattle(state) {
-  const n = state.playerOrder.length;
-  const logs = ["🚨 สัญญาณเตือนดัง! สรุปผลการปะทะในคาสิโน"];
-
-  state.playerOrder.forEach((pid, i) => {
-    const p = state.players[pid];
-    const s = totalShields(p);
-
-    if (n === 2) {
-      const opp = state.players[state.playerOrder[1 - i]];
-      const os = totalShields(opp);
-      if (s > os) {
-        const gain = (s >= os * 2 || (os === 0 && s >= 2)) ? 2 : 1;
-        p.militaryTokens += gain;
-        logs.push(`${p.name} บุกสำเร็จ ได้เหรียญจู่โจม ${gain} (${s} vs ${os})`);
-      }
-    } else {
-      const left = state.players[state.playerOrder[(i + 1) % n]];
-      const right = state.players[state.playerOrder[(i - 1 + n) % n]];
-      let gain = 0;
-      if (s > totalShields(left)) gain++;
-      if (s > totalShields(right)) gain++;
-      if (gain > 0) {
-        p.militaryTokens += gain;
-        logs.push(`${p.name} บุกสำเร็จ ได้เหรียญจู่โจม ${gain}`);
-      }
-    }
+    p.busted = false;
+    p.folded = false;
+    p.allIn = false;
+    const ante = Math.min(ANTE_COST, p.chips);
+    p.chips -= ante;
+    p.bet = ante;
+    if (p.chips === 0) p.allIn = true;
+    next.pot += ante;
+    p.card = deck.pop();
   });
 
-  state.playerOrder.forEach((pid) => {
-    const kept = [];
-    (state.players[pid].redCards || []).forEach((c) => {
-      if ((c.horns || 0) === 0) kept.push(c);
-      else state.discardPile.push(c);
-    });
-    state.players[pid].redCards = kept;
-  });
-  state.conflictFlipped = 0;
-  state.log.unshift(...logs);
+  const sector = CASINO_SECTORS[(next.round - 1) % CASINO_SECTORS.length];
+  next.phase = "playing";
+  next.turnIndex = next.playerOrder.findIndex((id) => !next.players[id].folded && !next.players[id].busted);
+  next.log.unshift(`🎰 ด่านที่ ${next.round}/${next.maxRounds}: ${sector} — แจกไพ่ลับแล้ว`);
+  return next;
 }
 
-export function applyCardChoice(state, playerId, source) {
+export function applyAction(state, playerId, action, raiseAmount = 0) {
   const next = JSON.parse(JSON.stringify(state));
-  next.discardPile = next.discardPile || [];
-  const player = next.players[playerId];
+  const p = next.players[playerId];
+  if (!p || next.phase !== "playing" || p.folded || p.busted) return next;
+
+  const toCall = Math.max(0, next.currentBet - p.bet);
+
+  if (action === "fold") {
+    p.folded = true;
+    next.log.unshift(`🏳️ ${p.name} ถอนตัวจากด่านนี้ (Fold)`);
+  } else if (action === "call") {
+    const pay = Math.min(toCall, p.chips);
+    p.chips -= pay;
+    p.bet += pay;
+    next.pot += pay;
+    if (p.chips === 0) p.allIn = true;
+    next.log.unshift(pay === 0 ? `✋ ${p.name} รอดูเชิง (Check)` : `✅ ${p.name} ตามชิป ${pay} 🪙`);
+  } else if (action === "raise") {
+    const target = next.currentBet + raiseAmount;
+    const need = Math.max(0, target - p.bet);
+    const pay = Math.min(need, p.chips);
+    p.chips -= pay;
+    p.bet += pay;
+    next.pot += pay;
+    next.heat = Math.min(next.maxHeat, next.heat + 1);
+    if (p.bet > next.currentBet) {
+      next.currentBet = p.bet;
+      next.actedIds = [playerId];
+    }
+    if (p.chips === 0) p.allIn = true;
+    next.log.unshift(`🔥 ${p.name} เกทับเป็น ${p.bet} 🪙 (Heat +1)`);
+  } else if (action === "allin") {
+    const pay = p.chips;
+    p.chips = 0;
+    p.bet += pay;
+    p.allIn = true;
+    next.pot += pay;
+    next.heat = Math.min(next.maxHeat, next.heat + 2);
+    if (p.bet > next.currentBet) {
+      next.currentBet = p.bet;
+      next.actedIds = [playerId];
+    }
+    next.log.unshift(`💥 ${p.name} ทุ่มหมดหน้าตัก ${p.bet} 🪙! (Heat +2)`);
+  }
+
+  if (!next.actedIds.includes(playerId)) next.actedIds.push(playerId);
+
+  const alive = next.playerOrder.filter((id) => !next.players[id].folded && !next.players[id].busted);
+  if (alive.length <= 1) return resolveShowdown(next, alive);
+
+  const pending = alive.filter((id) => !next.players[id].allIn && (!next.actedIds.includes(id) || next.players[id].bet < next.currentBet));
+  if (pending.length === 0) return resolveShowdown(next, alive);
+
   const n = next.playerOrder.length;
-  const { left, right } = getDeckIndicesForSeat(player.seat, n);
-
-  let card = null;
-  if (source === "center" && next.centerDeck.length > 0) card = next.centerDeck.shift();
-  if (source === "left" && next.decks[left].length > 0) card = next.decks[left].shift();
-  if (source === "right" && next.decks[right].length > 0) card = next.decks[right].shift();
-  if (!card) return next;
-
-  const sourceLabel = source === "center" ? "กองกลาง" : source === "left" ? "กองซ้าย" : "กองขวา";
-  next.log.unshift(`${player.name} จั่วการ์ด ${card.color.toUpperCase()} จาก${sourceLabel}`);
-
-  if (card.color === "grey") player.resources.push(card.resource);
-  if (card.color === "yellow") player.coins += 1;
-  if (card.color === "blue") {
-    player.blueVp += card.vp;
-    if (card.cat) {
-      player.catCards += 1;
-      next.catOwnerId = playerId;
+  for (let i = 1; i <= n; i++) {
+    const idx = (next.turnIndex + i) % n;
+    const cand = next.players[next.playerOrder[idx]];
+    if (!cand.folded && !cand.busted && !cand.allIn) {
+      next.turnIndex = idx;
+      break;
     }
   }
-  if (card.color === "green") player.science.push(card.symbol);
-  if (card.color === "red") {
-    player.redCards.push(card);
-    if (card.horns > 0) {
-      next.conflictFlipped = Math.min(next.conflictMax, next.conflictFlipped + card.horns);
-    }
-  }
-
-  const wonder = WONDERS.find((w) => w.id === player.wonderId);
-  const zoneLabel = CASINO_ZONE_TH[wonder?.id] || wonder?.name || player.wonderName;
-  const nextStage = wonder?.stages?.[player.stagesBuilt];
-  if (nextStage && canBuildStage(player, nextStage)) {
-    consumeResourcesForStage(player, nextStage, next.discardPile);
-    player.stagesBuilt += 1;
-    next.log.unshift(`🎰 ${player.name} ปิดด่าน ${zoneLabel} ขั้นที่ ${player.stagesBuilt} สำเร็จ!`);
-  }
-
-  if (checkScienceSet(player) && (next.progressVisible.length > 0 || next.progressDeck.length > 0)) {
-    next.pendingProgressPickerId = playerId;
-    next.log.unshift(`🕵️ ${player.name} ได้รับสิทธิ์เลือกทักษะปิดบ่อน!`);
-    return next;
-  }
-
-  return finishTurn(next);
+  return next;
 }
 
-export function pickProgressToken(state, playerId, tokenIndex) {
-  const next = JSON.parse(JSON.stringify(state));
-  const player = next.players[playerId];
-  let chosen = null;
+function resolveShowdown(state, contenders) {
+  const hasOne = contenders.some((id) => state.players[id].card?.value === 1);
+  const rankValue = (card) => {
+    if (!card) return 0;
+    if (card.isX && hasOne) return 0;
+    return card.value;
+  };
 
-  if (tokenIndex === "deck" && next.progressDeck.length > 0) {
-    chosen = next.progressDeck.shift();
-  } else if (next.progressVisible[tokenIndex]) {
-    chosen = next.progressVisible.splice(tokenIndex, 1)[0];
-    if (next.progressDeck.length > 0) {
-      next.progressVisible.push(next.progressDeck.shift());
-    }
-  }
-  if (chosen) {
-    player.progressTokens.push(chosen);
-    next.log.unshift(`${player.name} เลือกทักษะ: ${chosen.name}`);
-  }
-  next.pendingProgressPickerId = null;
-  return finishTurn(next);
-}
+  let best = -1;
+  contenders.forEach((id) => {
+    const v = rankValue(state.players[id].card);
+    if (v > best) best = v;
+  });
 
-function finishTurn(state) {
-  if (state.conflictFlipped >= state.conflictMax) {
-    resolveBattle(state);
-  }
+  const winners = contenders.filter((id) => rankValue(state.players[id].card) === best);
+  const share = Math.floor(state.pot / winners.length);
+  const remainder = state.pot % winners.length;
 
-  const allDecksEmpty =
-    (state.centerDeck || []).length === 0 &&
-    state.playerOrder.every((pid) => (state.decks[state.players[pid].seat] || []).length === 0);
+  winners.forEach((id, i) => {
+    state.players[id].chips += share + (i === 0 ? remainder : 0);
+  });
+  state.tipsterId = winners[0] || state.tipsterId;
 
-  const finished = state.playerOrder.some((pid) => state.players[pid].stagesBuilt >= 5) || allDecksEmpty;
-  if (finished) {
-    state.phase = "gameover";
-    const scores = {};
-    state.playerOrder.forEach((pid) => {
-      const p = state.players[pid];
-      const wonder = WONDERS.find((w) => w.id === p.wonderId);
-      let vp = p.blueVp + p.militaryTokens * 3 + (state.catOwnerId === pid ? 2 : 0);
-      for (let i = 0; i < p.stagesBuilt; i++) vp += wonder?.stages?.[i]?.vp || 0;
-      (p.progressTokens || []).forEach((t) => {
-        const tid = getTokenId(t);
-        if (tid === "culture") vp += 4;
-        if (tid === "arts") vp += p.stagesBuilt >= 5 ? 6 : 4;
-        if (tid === "politics") vp += p.catCards;
-        if (tid === "strategy") vp += p.militaryTokens;
-        if (tid === "education") vp += (p.progressTokens || []).length * 2;
-        if (tid === "architecture") vp += p.stagesBuilt * 2;
-      });
-      scores[pid] = { name: p.name, vp, stages: p.stagesBuilt };
+  // Lockdown penalty if heat maxed out
+  let lockdownPenalty = 0;
+  if (state.heat >= state.maxHeat) {
+    lockdownPenalty = 2;
+    state.playerOrder.forEach((id) => {
+      const p = state.players[id];
+      if (!p.busted && p.chips > 0) {
+        p.chips = Math.max(0, p.chips - lockdownPenalty);
+      }
     });
-    state.finalScores = scores;
-    const maxVp = Math.max(...Object.values(scores).map((s) => s.vp));
-    state.winnerIds = Object.keys(scores).filter((id) => scores[id].vp === maxVp);
-    state.log.unshift("🏁 ปิดคาสิโนสำเร็จ! สรุปคะแนนทีมแล้ว");
-    return state;
+    state.heat = 0;
   }
 
-  state.turnIndex = (state.turnIndex + 1) % state.playerOrder.length;
+  state.lastRoundSummary = {
+    round: state.round,
+    pot: state.pot,
+    winners,
+    giantKiller: hasOne && contenders.some((id) => state.players[id].card?.isX),
+    lockdownPenalty,
+    rows: state.playerOrder.map((id) => ({
+      id,
+      name: state.players[id].name,
+      card: state.players[id].folded ? "หมอบ" : (state.players[id].card?.label || "-"),
+      isWinner: winners.includes(id),
+      chips: state.players[id].chips
+    }))
+  };
+
+  const names = winners.map((id) => state.players[id].name).join(", ");
+  state.log.unshift(`🏆 ด่านที่ ${state.round}: ${names} ปิดบัญชีได้ ${state.pot} 🪙!`);
+  if (lockdownPenalty > 0) {
+    state.log.unshift(`🚨 สัญญาณเตือนเต็ม! คาสิโนล็อกดาวน์ ทุกคนเสียค่าหนี ${lockdownPenalty} 🪙`);
+  }
+
+  state.phase = "showdown";
+  state.round += 1;
   return state;
+}
+
+export function advanceAfterShowdown(state) {
+  const aliveWithChips = state.playerOrder.filter((id) => state.players[id].chips > 0);
+  if (aliveWithChips.length <= 1 || state.round > state.maxRounds) {
+    return finishGame(state);
+  }
+  return startRound(state);
+}
+
+function finishGame(state) {
+  const next = JSON.parse(JSON.stringify(state));
+  next.phase = "gameover";
+  const maxChips = Math.max(...next.playerOrder.map((id) => next.players[id].chips));
+  next.winnerIds = next.playerOrder.filter((id) => next.players[id].chips === maxChips);
+  const names = next.winnerIds.map((id) => next.players[id].name).join(", ");
+  next.log.unshift(`👑 ปิดภารกิจสำเร็จ! หัวหน้าทีมผู้ชนะคือ ${names} (${maxChips} 🪙)`);
+  return next;
 }

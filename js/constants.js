@@ -1,21 +1,5 @@
-export const STARTING_CHIPS = 15;
-export const ANTE_COST = 1;
-export const MAX_ROUNDS = 5;
-
-export const CASINO_SECTORS = [
-  "โถงรูเล็ตต์",
-  "โต๊ะแบล็กแจ็ก VIP",
-  "ห้องกล้องวงจรปิด",
-  "บาร์ฟอกชิป",
-  "ห้องนิรภัยใหญ่"
-];
-
-export const AGENT_ROLES = [
-  "แฮ็กเกอร์",
-  "นักล้วงชิป",
-  "สายลับปลอมตัว",
-  "คนคุมทางหนี"
-];
+export const WIN_COINS = 20;
+export const TABLE_NAMES = ["โต๊ะรูเล็ตต์", "โต๊ะโป๊กเกอร์", "โต๊ะแบล็กแจ็ก"];
 
 export function shuffle(arr) {
   const a = [...arr];
@@ -26,13 +10,14 @@ export function shuffle(arr) {
   return a;
 }
 
-export function buildDeck() {
-  const deck = [];
-  for (let v = 1; v <= 10; v++) {
-    deck.push({ value: v, label: String(v), isX: false });
-    deck.push({ value: v, label: String(v), isX: false });
-  }
-  deck.push({ value: 11, label: "X", isX: true });
-  deck.push({ value: 11, label: "X", isX: true });
-  return shuffle(deck);
+export function buildGamblerHand() {
+  return shuffle([
+    { id: "g1", value: 1, label: "1", isX: false },
+    { id: "g2", value: 2, label: "2", isX: false },
+    { id: "g3", value: 3, label: "3", isX: false },
+    { id: "g4", value: 4, label: "4", isX: false },
+    { id: "g5", value: 5, label: "5", isX: false },
+    { id: "g6", value: 6, label: "6", isX: false },
+    { id: "gx", value: 7, label: "X", isX: true }
+  ]);
 }

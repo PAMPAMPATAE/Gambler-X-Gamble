@@ -3,40 +3,38 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ภารกิจปิดคาสิโน (Gambler X Gamble)</title>
-  <link rel="stylesheet" href="css/styles.css?v=31" />
+  <title>ภารกิจปิดคาสิโน — Gambler × Gamble</title>
+  <link rel="stylesheet" href="css/styles.css?v=32" />
 </head>
 <body class="theme-dark">
   <header class="topbar">
-    <h1>🎰 ภารกิจปิดคาสิโน <span class="sub-tag">Gambler X Gamble</span></h1>
+    <h1>🎰 ภารกิจปิดคาสิโน</h1>
     <div class="topbar-actions">
       <button id="btn-theme-toggle" type="button" class="btn secondary theme-btn">🌙 มืด</button>
       <div id="room-badge" class="badge hidden"></div>
     </div>
   </header>
 
-  <!-- LOBBY VIEW -->
   <main id="lobby-view" class="panel">
     <div class="lobby-card">
-      <h2>รวมทีมปิดคาสิโน (2–7 คน)</h2>
+      <h2>รวมทีมเจ้าพ่อ (3–6 คน)</h2>
       <div class="form-row">
-        <label for="player-name">โค้ดเนมของคุณ</label>
-        <input id="player-name" type="text" placeholder="เช่น สายลับเรน" maxlength="16" />
+        <label for="player-name">ชื่อเจ้าพ่อ</label>
+        <input id="player-name" type="text" placeholder="เช่น บอสเรน" maxlength="16" />
       </div>
       <div class="form-row">
-        <label for="room-code">รหัสห้อง (เว้นว่างเพื่อเปิดห้องใหม่)</label>
-        <input id="room-code" type="text" placeholder="เช่น RAID7" maxlength="8" style="text-transform:uppercase" />
+        <label for="room-code">รหัสห้อง (เว้นว่างเพื่อสร้างใหม่)</label>
+        <input id="room-code" type="text" placeholder="เช่น GXG20" maxlength="8" style="text-transform:uppercase" />
       </div>
       <div class="btn-group">
-        <button id="btn-create" class="btn primary">เปิดห้องภารกิจ</button>
-        <button id="btn-join" class="btn secondary">เข้าร่วมทีม</button>
+        <button id="btn-create" class="btn primary">สร้างห้อง</button>
+        <button id="btn-join" class="btn secondary">เข้าห้อง</button>
       </div>
       <div class="form-row" style="margin-top:16px;">
-        <label for="bot-count">ซ้อมแผนกับบอท AI ในเครื่อง</label>
+        <label for="bot-count">ซ้อมกับบอท AI</label>
         <select id="bot-count">
-          <option value="2">2 คน (คุณ + บอท 1)</option>
-          <option value="3">3 คน (คุณ + บอท 2)</option>
-          <option value="4" selected>4 คน (คุณ + บอท 3)</option>
+          <option value="3" selected>3 คน (คุณ + บอท 2)</option>
+          <option value="4">4 คน (คุณ + บอท 3)</option>
           <option value="5">5 คน (คุณ + บอท 4)</option>
           <option value="6">6 คน (คุณ + บอท 5)</option>
         </select>
@@ -48,56 +46,45 @@
     </div>
 
     <div id="waiting-room" class="lobby-card hidden">
-      <h3>ห้องรวมพล — รหัส: <span id="display-room-code"></span></h3>
+      <h3>ห้องรอ — รหัส: <span id="display-room-code"></span></h3>
       <ul id="player-list"></ul>
       <div class="btn-group">
         <button id="btn-start" class="btn primary hidden">เริ่มภารกิจ</button>
-        <button id="btn-leave" class="btn danger">ถอนตัว</button>
+        <button id="btn-leave" class="btn danger">ออกห้อง</button>
       </div>
     </div>
   </main>
 
-  <!-- GAME VIEW -->
   <main id="game-view" class="hidden">
     <div class="table-wrap">
       <div class="table-top-bar">
-        <span id="round-indicator" class="pill-gold">รอบที่ 1 / 5</span>
-        <span id="sector-indicator" class="pill-sector">โซน: โถงรูเล็ตต์</span>
-        <span id="turn-indicator" class="turn-text">ตาของคุณ</span>
-        <span id="pot-indicator" class="pill-pot">กองกลาง: 0 🪙</span>
+        <span id="round-indicator" class="pill-gold">รอบที่ 1</span>
+        <span id="phase-indicator" class="turn-text">ส่งนักพนันลงโต๊ะ</span>
+        <span id="goal-indicator" class="pill-pot">เป้า: 20 เหรียญ</span>
       </div>
 
-      <div class="heat-bar">
-        <span>🚨 ระดับสัญญาณเตือน (Heat):</span>
-        <div id="heat-pips" class="heat-pips"></div>
-        <span id="tipster-badge" class="tipster-badge">🐈 สายข่าว: กองกลาง</span>
-      </div>
-
+      <section id="tables-grid" class="tables-grid"></section>
       <section id="players-grid" class="players-grid"></section>
 
-      <section id="action-bar" class="action-bar">
-        <div class="action-info" id="action-info"></div>
+      <section class="action-bar">
+        <div id="hand-bar" class="hand-bar"></div>
         <div class="action-buttons">
-          <button id="btn-fold" class="btn danger">หมอบ (Fold)</button>
-          <button id="btn-call" class="btn secondary">ตาม / ผ่าน (Call)</button>
-          <button id="btn-raise-1" class="btn primary">เกทับ +1 🪙</button>
-          <button id="btn-raise-3" class="btn primary">เกทับ +3 🪙</button>
-          <button id="btn-allin" class="btn warning">ทุ่มหมดหน้าตัก (All-In)</button>
+          <button id="btn-challenge" class="btn danger">จับบลัฟโต๊ะที่เลือก</button>
+          <button id="btn-resolve" class="btn primary">เปิดผลรอบนี้</button>
         </div>
       </section>
 
       <section class="log-panel">
-        <h4>บันทึกปฏิบัติการปิดคาสิโน</h4>
+        <h4>บันทึกการปิดคาสิโน</h4>
         <div id="game-log"></div>
       </section>
     </div>
   </main>
 
-  <!-- MODAL -->
   <div id="modal-overlay" class="modal-overlay hidden">
     <div id="modal-content" class="modal-box"></div>
   </div>
 
-  <script type="module" src="js/main.js?v=31"></script>
+  <script type="module" src="js/main.js?v=32"></script>
 </body>
 </html>

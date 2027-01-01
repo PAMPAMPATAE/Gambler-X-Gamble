@@ -3,12 +3,12 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ภารกิจปิดคาสิโน — ออนไลน์</title>
-  <link rel="stylesheet" href="css/styles.css?v=27" />
+  <title>ภารกิจปิดคาสิโน (Gambler X Gamble)</title>
+  <link rel="stylesheet" href="css/styles.css?v=31" />
 </head>
 <body class="theme-dark">
   <header class="topbar">
-    <h1>🎰 ภารกิจปิดคาสิโน</h1>
+    <h1>🎰 ภารกิจปิดคาสิโน <span class="sub-tag">Gambler X Gamble</span></h1>
     <div class="topbar-actions">
       <button id="btn-theme-toggle" type="button" class="btn secondary theme-btn">🌙 มืด</button>
       <div id="room-badge" class="badge hidden"></div>
@@ -32,14 +32,13 @@
         <button id="btn-join" class="btn secondary">เข้าร่วมทีม</button>
       </div>
       <div class="form-row" style="margin-top:16px;">
-        <label for="bot-count">ซ้อมแผนในเครื่อง (รวมคุณ + บอท AI)</label>
+        <label for="bot-count">ซ้อมแผนกับบอท AI ในเครื่อง</label>
         <select id="bot-count">
           <option value="2">2 คน (คุณ + บอท 1)</option>
           <option value="3">3 คน (คุณ + บอท 2)</option>
           <option value="4" selected>4 คน (คุณ + บอท 3)</option>
           <option value="5">5 คน (คุณ + บอท 4)</option>
           <option value="6">6 คน (คุณ + บอท 5)</option>
-          <option value="7">7 คน (คุณ + บอท 6)</option>
         </select>
       </div>
       <div class="btn-group">
@@ -55,65 +54,43 @@
         <button id="btn-start" class="btn primary hidden">เริ่มภารกิจ</button>
         <button id="btn-leave" class="btn danger">ถอนตัว</button>
       </div>
-      <p class="hint">ส่งรหัสห้องให้เพื่อนร่วมทีม (รองรับ 2–7 ผู้เล่น)</p>
     </div>
-  </main>
-
-  <!-- ZONE DRAFT PHASE VIEW -->
-  <main id="draft-view" class="hidden panel-wide">
-    <section class="lobby-card">
-      <div class="draft-header">
-        <div>
-          <h2>เลือกโซนเป้าหมายในคาสิโน (7 โซน)</h2>
-          <p id="draft-status" class="hint"></p>
-        </div>
-        <button id="btn-host-proceed" class="btn primary hidden">บุกคาสิโนเลย</button>
-      </div>
-      <div id="wonder-draft-grid" class="wonder-draft-grid"></div>
-      <p id="draft-error" class="error-text"></p>
-    </section>
   </main>
 
   <!-- GAME VIEW -->
   <main id="game-view" class="hidden">
-    <div class="table-stage">
-      <!-- Floating Boss/Tipster Cat Token -->
-      <div id="cat-token" class="cat-token" title="สายข่าวแมว (ผู้ถือแอบดูแฟ้มกองกลางได้)">🐈</div>
+    <div class="table-wrap">
+      <div class="table-top-bar">
+        <span id="round-indicator" class="pill-gold">รอบที่ 1 / 5</span>
+        <span id="sector-indicator" class="pill-sector">โซน: โถงรูเล็ตต์</span>
+        <span id="turn-indicator" class="turn-text">ตาของคุณ</span>
+        <span id="pot-indicator" class="pill-pot">กองกลาง: 0 🪙</span>
+      </div>
 
-      <section class="table-center">
-        <div class="status-bar">
-          <span id="turn-indicator"></span>
-          <span id="cat-home-slot" class="cat-home-slot">🐈 กองกลาง</span>
-        </div>
+      <div class="heat-bar">
+        <span>🚨 ระดับสัญญาณเตือน (Heat):</span>
+        <div id="heat-pips" class="heat-pips"></div>
+        <span id="tipster-badge" class="tipster-badge">🐈 สายข่าว: กองกลาง</span>
+      </div>
 
-        <div class="peace-row">
-          <span class="peace-label">🕊️ สงบ / 🚨 สัญญาณเตือน</span>
-          <div id="peace-tokens" class="peace-tokens"></div>
-        </div>
+      <section id="players-grid" class="players-grid"></section>
 
-        <div class="center-row">
-          <div class="card-slot middle-deck-slot" id="slot-center">
-            <span class="slot-label">กองกลาง (แฟ้มลับ)</span>
-            <button id="btn-draw-center" type="button" class="card-btn card-back"></button>
-            <span id="center-deck-count" class="middle-deck-count">0 ใบ</span>
-          </div>
-
-          <div class="progress-area">
-            <h4>หลักฐาน / ทักษะปิดบ่อน</h4>
-            <div id="progress-pool" class="token-row"></div>
-          </div>
+      <section id="action-bar" class="action-bar">
+        <div class="action-info" id="action-info"></div>
+        <div class="action-buttons">
+          <button id="btn-fold" class="btn danger">หมอบ (Fold)</button>
+          <button id="btn-call" class="btn secondary">ตาม / ผ่าน (Call)</button>
+          <button id="btn-raise-1" class="btn primary">เกทับ +1 🪙</button>
+          <button id="btn-raise-3" class="btn primary">เกทับ +3 🪙</button>
+          <button id="btn-allin" class="btn warning">ทุ่มหมดหน้าตัก (All-In)</button>
         </div>
       </section>
 
-      <section id="players-grid" class="table-ring"></section>
+      <section class="log-panel">
+        <h4>บันทึกปฏิบัติการปิดคาสิโน</h4>
+        <div id="game-log"></div>
+      </section>
     </div>
-
-    <section id="player-inspector" class="inspector-panel hidden"></section>
-
-    <section class="log-panel">
-      <h4>บันทึกปฏิบัติการ</h4>
-      <div id="game-log"></div>
-    </section>
   </main>
 
   <!-- MODAL -->
@@ -121,28 +98,6 @@
     <div id="modal-content" class="modal-box"></div>
   </div>
 
-  <script>
-    function showFatal(msg) {
-      const box = document.getElementById("lobby-error");
-      if (box) {
-        box.textContent = msg;
-        box.style.color = "#f87171";
-      }
-    }
-    window.addEventListener("error", (e) => {
-      const targetSrc = e.target && (e.target.src || e.target.href);
-      if (targetSrc) {
-        showFatal("FAILED TO LOAD: " + targetSrc);
-        return;
-      }
-      const file = e.filename ? e.filename.split("/").pop() : "module";
-      showFatal("ERROR: " + (e.message || "Script error") + " (" + file + ":" + e.lineno + ")");
-    }, true);
-    window.addEventListener("unhandledrejection", (e) => {
-      const reason = e.reason && (e.reason.message || String(e.reason));
-      showFatal("PROMISE ERROR: " + reason);
-    });
-  </script>
-  <script type="module" src="js/main.js?v=27"></script>
+  <script type="module" src="js/main.js?v=31"></script>
 </body>
 </html>

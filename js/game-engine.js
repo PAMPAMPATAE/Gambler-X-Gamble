@@ -3,9 +3,10 @@ import {
   STARTING_CHIPS,
   STARTING_BANK,
   SIDE_DECK_VALUES,
+  GAMBLER_ROSTER,
   buildGamblerDeck,
   buildSideDeck
-} from "./constants.js?v=35";
+} from "./constants.js?v=36";
 
 function takeSideCard(deck, value) {
   const idx = deck.findIndex((c) => c.value === value);
@@ -48,7 +49,7 @@ export function createInitialGameState(playerOrder, playerNames) {
     bannerText: "เซ็ตอัป: เลือก Gambler 1–3 คนละ 2 ใบ (ห้ามซ้ำ)",
     winnerIds: [],
     log: [
-      `เซ็ตอัปเสร็จ! ทุกคนมี ${STARTING_CHIPS} เหรียญ + การ์ดข้างกอง [0] และ [1] ในมือ`
+      `เซ็ตอัปเสร็จ! ทุกคนมี ${STARTING_CHIPS} เหรียญ + การ์ดข้างกอง [0] และ [1] ในมือ (รวม Gambler ${gamblerDeck.length} ใบ)`
     ]
   };
 }
@@ -121,30 +122,61 @@ export function buyGamblerForPlayer(state, playerId, rank) {
   const next = JSON.parse(JSON.stringify(state));
   if (next.phase !== "buy_or_flip") return next;
   const p = next.players[playerId];
-  if (!p) return next;
+  const info = GAMBLER_ROSTER.find((g) => g.rank === rank);
+  if (!p || !info) return next;
+
+  if (info.onlyWhenZeroCoins && p.coins !== 0) {
+    next.bannerText = `⚠️ Gambler 0 ซื้อได้เฉพาะตอนมี 0 🪙 เท่านั้น`;
+    return next;
+  }
+  if (p.coins < info.cost) {
+    next.bannerText = `⚠️ เหรียญไม่พอซื้อ Gambler ${rank} (ต้องการ ${info.cost} 🪙)`;
+    return next;
+  }
 
   const idx = next.gamblerDeck.findIndex((c) => c.rank === rank);
-  if (idx === -1) return next;
-  const card = next.gamblerDeck[idx];
-  if (p.coins < card.cost) return next;
+  if (idx === -1) {
+    next.bannerText = `⚠️ Gambler ${rank} หมดกองแล้ว`;
+    return next;
+  }
 
-  next.gamblerDeck.splice(idx, 1);
-  p.coins -= card.cost;
-  next.bank += card.cost;
+  const [card] = next.gamblerDeck.splice(idx, 1);
+  p.coins -= info.cost;
+  next.bank += info.cost;
   p.gamblers.push(card);
-  next.bannerText = `🛒 ${p.name} ซื้อ Gambler ${rank} (${card.title}) ราคา ${card.cost} 🪙`;
-  next.log.unshift(`🛒 ${p.name} ซื้อ Gambler [${rank}] ราคา ${card.cost} 🪙`);
+
+  if (info.sideBonus !== null && info.sideBonus !== undefined) {
+    const sIdx = next.sideDeck.findIndex((s) => s.value === info.sideBonus);
+    if (sIdx !== -1) {
+      const [bonusSide] = next.sideDeck.splice(sIdx, 1);
+      p.hand.push(bonusSide);
+      next.log.unshift(`📎 ${p.name} ได้การ์ดข้างกอง [${info.sideBonus > 0 ? `+${info.sideBonus}` : info.sideBonus}] จาก Gambler ${rank}`);
+    }
+  }
+
+  next.bannerText = `🛒 ${p.name} ซื้อ Gambler ${rank} (${info.title}) ราคา ${info.cost} 🪙`;
+  next.log.unshift(`🛒 ${p.name} ซื้อ Gambler [${rank}] ราคา ${info.cost} 🪙`);
   return next;
 }
 
 export function toggleGamblerMode(state, playerId, gamblerId) {
   const next = JSON.parse(JSON.stringify(state));
   if (next.phase !== "buy_or_flip") return next;
-  const card = next.players[playerId]?.gamblers.find((g) => g.id === gamblerId);
+  const p = next.players[playerId];
+  const card = p?.gamblers.find((g) => g.id === gamblerId);
   if (!card) return next;
+
   card.flipped = !card.flipped;
-  next.bannerText = `🔀 ${next.players[playerId].name} พลิก Gambler ${card.rank} เป็นโหมด ${card.flipped ? "พลิก" : "ปกติ"}`;
-  next.log.unshift(`🔀 ${next.players[playerId].name} สลับโหมด Gambler [${card.rank}]`);
+  if (card.flipped && card.instantWinOnFlip) {
+    next.phase = "gameover";
+    next.winnerIds = [playerId];
+    next.bannerText = `👑 ${p.name} พลิก Gambler ${card.rank} (${card.title}) — WIN ทันที!`;
+    next.log.unshift(`👑 ${p.name} ชนะทันทีจาก Gambler [${card.rank}]!`);
+    return next;
+  }
+
+  next.bannerText = `🔀 ${p.name} พลิก Gambler ${card.rank} เป็นโหมด ${card.flipped ? "พลิก" : "ปกติ"}`;
+  next.log.unshift(`🔀 ${p.name} สลับโหมด Gambler [${card.rank}]`);
   return next;
 }
 
@@ -158,14 +190,24 @@ export function advancePhase(state) {
     next.playerOrder.forEach((id) => {
       const p = next.players[id];
       if (p.submittedCard) p.submittedCard.revealed = true;
-      const gPower = p.gamblers.reduce((sum, g) => sum + (g.flipped ? g.flipPower : g.normalPower), 0);
+
+      const instantWin = p.gamblers.some((g) => g.flipped && g.instantWinOnFlip);
+      const gPower = p.gamblers.reduce((sum, g) => sum + (g.flipped ? g.flipChips : g.normalChips), 0);
       const sVal = p.submittedCard ? p.submittedCard.card.value : 0;
-      const total = gPower + sVal;
+      const total = instantWin ? 9999 : gPower + sVal;
       totals[id] = total;
       if (total > bestTotal) bestTotal = total;
     });
 
     const winners = next.playerOrder.filter((id) => totals[id] === bestTotal);
+    const instantChamp = winners.find((id) => next.players[id].gamblers.some((g) => g.flipped && g.instantWinOnFlip));
+    if (instantChamp) {
+      next.phase = "gameover";
+      next.winnerIds = [instantChamp];
+      next.bannerText = `👑 ${next.players[instantChamp].name} ชนะทันทีจาก Gambler WIN!`;
+      return next;
+    }
+
     const reward = Math.min(next.bank, 3);
     const share = Math.floor(reward / winners.length);
     next.bank -= share * winners.length;

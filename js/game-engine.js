@@ -2,11 +2,13 @@ import {
   WIN_COINS,
   STARTING_CHIPS,
   STARTING_BANK,
+  BASE_COPIES_PER_SIDE_VALUE,
   SIDE_DECK_VALUES,
   GAMBLER_ROSTER,
+  getExtraDeckCopies,
   buildGamblerDeck,
   buildSideDeck
-} from "./constants.js?v=36";
+} from "./constants.js?v=40";
 
 function takeSideCard(deck, value) {
   const idx = deck.findIndex((c) => c.value === value);
@@ -15,8 +17,10 @@ function takeSideCard(deck, value) {
 }
 
 export function createInitialGameState(playerOrder, playerNames) {
-  const gamblerDeck = buildGamblerDeck();
-  const sideDeck = buildSideDeck();
+  const playerCount = playerOrder.length;
+  const extraCopies = getExtraDeckCopies(playerCount);
+  const gamblerDeck = buildGamblerDeck(playerCount);
+  const sideDeck = buildSideDeck(playerCount);
 
   const players = {};
   playerOrder.forEach((id) => {
@@ -33,13 +37,15 @@ export function createInitialGameState(playerOrder, playerNames) {
   });
 
   return {
-    phase: "setup_draft", // setup_draft -> buy_or_flip -> fold_submit -> lead_adjust -> round_summary -> gameover
+    phase: "setup_draft",
     round: 1,
     leadIndex: 0,
     turnIndex: 0,
     bank: STARTING_BANK,
     fumbleStock: 0,
     winCoins: WIN_COINS,
+    extraDeckCopies: extraCopies,
+    sideCopiesPerValue: BASE_COPIES_PER_SIDE_VALUE + extraCopies,
     playerOrder,
     players,
     gamblerDeck,
@@ -47,15 +53,15 @@ export function createInitialGameState(playerOrder, playerNames) {
     draftPicks: {},
     selectedGamblerRank: 1,
     buyTurnActionsLeft: 1,
-    leadAdjustment: 0, // -1, 0, or +1 paid by lead player (1 coin)
+    leadAdjustment: 0,
     simultaneousFlipActive: false,
     lastPayouts: {},
     lastTransfers: [],
     roundSummary: null,
-    bannerText: "เซ็ตอัป: เลือก Gambler 1–3 คนละ 2 ใบ (ห้ามซ้ำ)",
+    bannerText: `เซ็ตอัป (${playerCount} คน, โบนัสกอง +${extraCopies}): เลือก Gambler 1–3 คนละ 2 ใบ`,
     winnerIds: [],
     log: [
-      `เซ็ตอัปเสร็จ! ทุกคนมี ${STARTING_CHIPS} เหรียญ + การ์ดข้างกอง [0] และ [1] ในมือ`
+      `เซ็ตอัปเสร็จ! ผู้เล่น ${playerCount} คน (เพิ่มการ์ดอย่างละ +${extraCopies} ใบ) • ทุกคนเริ่มด้วย ${STARTING_CHIPS} 🪙 + การ์ดข้างกอง [0], [1]`
     ]
   };
 }
@@ -103,24 +109,30 @@ export function draftGamblerCard(state, playerId, rank) {
   return next;
 }
 
-export function submitSideCard(state, playerId, cardId) {
+export function submitSideCard(state, playerId, cardId = null) {
   const next = JSON.parse(JSON.stringify(state));
   if (next.phase !== "fold_submit") return next;
   const p = next.players[playerId];
   if (!p || p.submittedCard) return next;
 
-  const idx = p.hand.findIndex((c) => c.id === cardId);
-  if (idx === -1) return next;
-  const [card] = p.hand.splice(idx, 1);
+  // กันเคสค้าง: ถ้ามือว่างให้ดึงการ์ดสำรองจากกองข้างมาลงอัตโนมัติ
+  if (!p.hand.length && next.sideDeck.length > 0) {
+    p.hand.push(next.sideDeck.pop());
+  }
+  if (!p.hand.length) {
+    p.submittedCard = { card: { id: "fallback_0", value: 0 }, revealed: next.playerOrder[next.leadIndex] === playerId };
+  } else {
+    let idx = cardId ? p.hand.findIndex((c) => c.id === cardId) : 0;
+    if (idx === -1) idx = 0;
+    const [card] = p.hand.splice(idx, 1);
+    const isLead = next.playerOrder[next.leadIndex] === playerId;
+    p.submittedCard = { card, revealed: isLead };
+    next.log.unshift(isLead ? `👁️ ${p.name} เปิดการ์ดข้างกอง [${card.value}]` : `🤫 ${p.name} หมอบการ์ดข้างกองคว่ำไว้`);
+  }
 
-  const isLead = next.playerOrder[next.leadIndex] === playerId;
-  p.submittedCard = { card, revealed: isLead };
-  next.bannerText = isLead
-    ? `👑 ${p.name} (หัวหน้ารอบ) เปิดการ์ดข้างกอง [${card.value}]`
-    : `🤫 ${p.name} หมอบการ์ดข้างกองคว่ำไว้`;
-  next.log.unshift(isLead ? `👁️ ${p.name} เปิดการ์ดข้างกอง [${card.value}]` : `🤫 ${p.name} หมอบการ์ดข้างกองคว่ำไว้`);
-
-  if (next.playerOrder.every((id) => Boolean(next.players[id].submittedCard))) {
+  // หาผู้เล่นคนถัดไปที่ยังไม่ส่งการ์ด
+  const remaining = next.playerOrder.filter((id) => !next.players[id].submittedCard);
+  if (remaining.length === 0) {
     next.playerOrder.forEach((id) => {
       if (next.players[id].submittedCard) next.players[id].submittedCard.revealed = true;
     });
@@ -129,7 +141,7 @@ export function submitSideCard(state, playerId, cardId) {
     next.simultaneousFlipActive = true;
     next.bannerText = `👑 ทุกคนคว่ำครบแล้ว! ${next.players[next.leadIndex].name} ใช้ 1 🪙 ปรับ +1 / -1 หรือข้าม`;
   } else {
-    next.turnIndex = (next.turnIndex + 1) % next.playerOrder.length;
+    next.turnIndex = next.playerOrder.indexOf(remaining[0]);
   }
   return next;
 }
@@ -171,23 +183,11 @@ function buildRoundSummaryAndPayout(next) {
     const sVal = p.submittedCard ? p.submittedCard.card.value : 0;
     const rawTotal = gPower + sVal;
     const adjustedTotal = rawTotal + adj;
-    rows.push({
-      id,
-      name: p.name,
-      gamblerPower: gPower,
-      sideValue: sVal,
-      rawTotal,
-      adjustedTotal,
-      payout: 0,
-      isWinner: false
-    });
+    rows.push({ id, name: p.name, gamblerPower: gPower, sideValue: sVal, rawTotal, adjustedTotal, payout: 0, isWinner: false });
   });
 
-  // หาผลรวมสูงสุด (ถ้ามีคนเท่ากัน ทุกคนที่ได้ผลรวมนั้นจะได้เงินด้วย)
   const maxTotal = Math.max(...rows.map((r) => r.adjustedTotal));
-  const matchedIds = maxTotal > 0
-    ? rows.filter((r) => r.adjustedTotal === maxTotal).map((r) => r.id)
-    : [];
+  const matchedIds = maxTotal > 0 ? rows.filter((r) => r.adjustedTotal === maxTotal).map((r) => r.id) : [];
 
   let note = "";
   let instantWinIds = [];
@@ -208,8 +208,7 @@ function buildRoundSummaryAndPayout(next) {
   } else {
     instantWinIds = matchedIds.filter((id) => next.players[id].gamblers.some((g) => g.flipped && g.instantWinOnFlip));
     const rewardPerWinner = Math.min(next.bank, 3);
-    const totalPaid = rewardPerWinner * matchedIds.length;
-    next.bank -= totalPaid;
+    next.bank -= rewardPerWinner * matchedIds.length;
     matchedIds.forEach((id) => {
       next.players[id].coins += rewardPerWinner;
       next.lastPayouts[id] = (next.lastPayouts[id] || 0) + rewardPerWinner;
@@ -237,13 +236,7 @@ function buildRoundSummaryAndPayout(next) {
     r.isWinner = matchedIds.includes(r.id);
   });
 
-  next.roundSummary = {
-    round: next.round,
-    adjustment: adj,
-    rows,
-    note,
-    instantWinIds
-  };
+  next.roundSummary = { round: next.round, adjustment: adj, rows, note, instantWinIds };
   next.phase = "round_summary";
   next.bannerText = `📊 สรุปรอบที่ ${next.round} (แสดงด้านล่างข้าง Log) — กด 'ไปเฟสซื้อ/พลิกรอบถัดไป' เพื่อเริ่มรอบใหม่`;
   return next;
@@ -253,39 +246,19 @@ export function buyGamblerForPlayer(state, playerId, rank) {
   const next = JSON.parse(JSON.stringify(state));
   if (next.phase !== "buy_or_flip" || next.playerOrder[next.turnIndex] !== playerId) return next;
   if ((next.buyTurnActionsLeft ?? 1) <= 0) return next;
-
   const p = next.players[playerId];
   const info = GAMBLER_ROSTER.find((g) => g.rank === rank);
   if (!p || !info) return next;
-
-  if (info.onlyWhenZeroCoins && p.coins !== 0) {
-    next.bannerText = `⚠️ Gambler 0 ซื้อได้เฉพาะตอนมี 0 🪙 เท่านั้น`;
-    return next;
-  }
-  if (p.coins < info.cost) {
-    next.bannerText = `⚠️ เหรียญไม่พอซื้อ Gambler ${rank} (ต้องการ ${info.cost} 🪙)`;
-    return next;
-  }
-
+  if (info.onlyWhenZeroCoins && p.coins !== 0) { next.bannerText = `⚠️ Gambler 0 ซื้อได้เฉพาะตอนมี 0 🪙 เท่านั้น`; return next; }
+  if (p.coins < info.cost) { next.bannerText = `⚠️ เหรียญไม่พอซื้อ Gambler ${rank} (ต้องการ ${info.cost} 🪙)`; return next; }
   const idx = next.gamblerDeck.findIndex((c) => c.rank === rank);
-  if (idx === -1) {
-    next.bannerText = `⚠️ Gambler ${rank} หมดกองแล้ว`;
-    return next;
-  }
-
+  if (idx === -1) { next.bannerText = `⚠️ Gambler ${rank} หมดกองแล้ว`; return next; }
   const [card] = next.gamblerDeck.splice(idx, 1);
-  p.coins -= info.cost;
-  next.bank += info.cost;
-  p.gamblers.push(card);
-
+  p.coins -= info.cost; next.bank += info.cost; p.gamblers.push(card);
   if (info.sideBonus !== null && info.sideBonus !== undefined) {
     const sIdx = next.sideDeck.findIndex((s) => s.value === info.sideBonus);
-    if (sIdx !== -1) {
-      const [bonusSide] = next.sideDeck.splice(sIdx, 1);
-      p.hand.push(bonusSide);
-    }
+    if (sIdx !== -1) p.hand.push(next.sideDeck.splice(sIdx, 1)[0]);
   }
-
   next.bannerText = `🛒 ${p.name} ซื้อ Gambler ${rank} (1 ใบ/เทิร์น)`;
   next.log.unshift(`🛒 ${p.name} ซื้อ Gambler [${rank}] ราคา ${info.cost} 🪙`);
   advanceBuyTurn(next);
@@ -296,19 +269,15 @@ export function toggleGamblerMode(state, playerId, gamblerId) {
   const next = JSON.parse(JSON.stringify(state));
   if (next.phase !== "buy_or_flip" || next.playerOrder[next.turnIndex] !== playerId) return next;
   if ((next.buyTurnActionsLeft ?? 1) <= 0) return next;
-
   const p = next.players[playerId];
   const card = p?.gamblers.find((g) => g.id === gamblerId);
   if (!card) return next;
-
   card.flipped = !card.flipped;
   if (card.flipped && card.instantWinOnFlip) {
-    next.phase = "gameover";
-    next.winnerIds = [playerId];
+    next.phase = "gameover"; next.winnerIds = [playerId];
     next.bannerText = `👑 ${p.name} พลิก Gambler ${card.rank} (${card.title}) — WIN ทันที!`;
     return next;
   }
-
   next.bannerText = `🔀 ${p.name} พลิก Gambler ${card.rank} (1 ใบ/เทิร์น)`;
   next.log.unshift(`🔀 ${p.name} พลิก Gambler [${card.rank}]`);
   advanceBuyTurn(next);
@@ -327,32 +296,19 @@ export function passBuyTurn(state, playerId) {
 export function continueFromRoundSummary(state) {
   const next = JSON.parse(JSON.stringify(state));
   if (next.phase !== "round_summary") return next;
-
-  next.simultaneousFlipActive = false;
-  next.lastPayouts = {};
-  next.lastTransfers = [];
-  next.leadAdjustment = 0;
-
+  next.simultaneousFlipActive = false; next.lastPayouts = {}; next.lastTransfers = []; next.leadAdjustment = 0;
   const instantWins = next.roundSummary?.instantWinIds || [];
   const coinChamps = next.playerOrder.filter((id) => next.players[id].coins >= next.winCoins);
   const champs = [...new Set([...instantWins, ...coinChamps])];
-  if (champs.length > 0) {
-    next.phase = "gameover";
-    next.winnerIds = champs;
-    return next;
-  }
-
+  if (champs.length > 0) { next.phase = "gameover"; next.winnerIds = champs; return next; }
   next.playerOrder.forEach((id) => {
     const p = next.players[id];
     if (p.hand.length < 2 && next.sideDeck.length > 0) p.hand.push(next.sideDeck.pop());
     p.submittedCard = null;
   });
-
-  next.round += 1;
+  next.roundSummary = null; next.round += 1;
   next.leadIndex = (next.leadIndex + 1) % next.playerOrder.length;
-  next.turnIndex = next.leadIndex;
-  next.buyTurnActionsLeft = 1;
-  next.phase = "buy_or_flip";
+  next.turnIndex = next.leadIndex; next.buyTurnActionsLeft = 1; next.phase = "buy_or_flip";
   next.bannerText = `🛒 รอบที่ ${next.round} เฟสซื้อ/พลิก: ซื้อหรือพลิกได้ 1 ใบต่อเทิร์น`;
   next.log.unshift(`🛒 เริ่มรอบที่ ${next.round} เฟสซื้อ/พลิก`);
   return next;
@@ -361,10 +317,8 @@ export function continueFromRoundSummary(state) {
 export function advancePhase(state) {
   const next = JSON.parse(JSON.stringify(state));
   if (next.phase === "buy_or_flip") {
-    next.phase = "fold_submit";
-    next.turnIndex = next.leadIndex;
-    next.lastPayouts = {};
-    next.lastTransfers = [];
+    next.phase = "fold_submit"; next.turnIndex = next.leadIndex;
+    next.lastPayouts = {}; next.lastTransfers = [];
     next.bannerText = `🃏 รอบที่ ${next.round}: หมอบการ์ดข้างกอง (หัวหน้ารอบเปิดหงาย)`;
   } else if (next.phase === "round_summary") {
     return continueFromRoundSummary(next);

@@ -1,4 +1,4 @@
-import { createRoom, joinRoom, startGameInRoom, pushGameState, subscribeToRoom } from "./network.js?v=34";
+import { createRoom, joinRoom, startGameInRoom, pushGameState, subscribeToRoom } from "./network.js?v=35";
 import {
   createInitialGameState,
   draftGamblerCard,
@@ -6,8 +6,8 @@ import {
   buyGamblerForPlayer,
   toggleGamblerMode,
   advancePhase
-} from "./game-engine.js?v=34";
-import { renderLobby, renderGame } from "./ui.js?v=34";
+} from "./game-engine.js?v=35";
+import { renderLobby, renderGame } from "./ui.js?v=35";
 
 const BOT_NAMES = ["บอท แจ็ก", "บอท ซาร่า", "บอท คีธ", "บอท มายา", "บอท โทนี่"];
 let currentRoomId = null, myPlayerId = null, latestRoom = null, unsubscribeRoom = null;
@@ -27,8 +27,9 @@ function scheduleBot() {
   clearBotTimer();
   if (!localState || localState.phase === "gameover") return;
 
+  // Slower pacing so players can read each phase & payout animation
   if (localState.phase === "reveal_payout") {
-    botTimer = setTimeout(() => { localState = advancePhase(localState); renderLocal(); }, 700);
+    botTimer = setTimeout(() => { localState = advancePhase(localState); renderLocal(); }, 2200);
     return;
   }
 
@@ -45,11 +46,12 @@ function scheduleBot() {
       localState = submitSideCard(localState, activeId, bot.hand[0].id);
     }
     renderLocal();
-  }, 550);
+  }, 1350);
 }
 
 function makeHandlers(getter, setter) {
   return {
+    onSelectGamblerRank: (rank) => setter({ ...getter(), selectedGamblerRank: rank }),
     onDraftGambler: (rank) => { const s = getter(); const pid = s.playerOrder[s.turnIndex]; setter(draftGamblerCard(s, pid, rank)); },
     onSubmitSide: (cardId) => { const s = getter(); const pid = s.playerOrder[s.turnIndex]; setter(submitSideCard(s, pid, cardId)); },
     onBuyGambler: (pid, rank) => setter(buyGamblerForPlayer(getter(), pid, rank)),

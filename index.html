@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ภารกิจปิดคาสิโน — Gambler × Gamble</title>
-  <link rel="stylesheet" href="css/styles.css?v=38" />
+  <link rel="stylesheet" href="css/styles.css?v=39" />
 </head>
 <body class="theme-dark">
   <header class="topbar">
@@ -24,7 +24,7 @@
       </div>
       <div class="form-row">
         <label for="room-code">รหัสห้อง (เว้นว่างเพื่อสร้างใหม่)</label>
-        <input id="room-code" type="text" placeholder="เช่น GXG38" maxlength="8" style="text-transform:uppercase" />
+        <input id="room-code" type="text" placeholder="เช่น GXG39" maxlength="8" style="text-transform:uppercase" />
       </div>
       <div class="btn-group">
         <button id="btn-create" class="btn primary">สร้างห้อง</button>
@@ -67,6 +67,17 @@
 
       <div id="phase-banner" class="phase-banner">กำลังเตรียมโต๊ะ...</div>
 
+      <!-- เฟสหัวหน้ารอบใช้ 1 ชิป ปรับ +1 หรือ -1 หลังคว่ำการ์ดครบ -->
+      <section id="lead-adjust-panel" class="lead-adjust-panel hidden">
+        <h3>👑 หัวหน้ารอบตัดสินใจ: ใช้ 1 🪙 ปรับแต้มรวม/เป้าหมายรอบนี้ไหม?</h3>
+        <div id="lead-adjust-status" class="turn-status"></div>
+        <div class="action-buttons">
+          <button id="btn-adjust-plus" class="btn primary">จ่าย 1 🪙 เพิ่ม (+1)</button>
+          <button id="btn-adjust-minus" class="btn danger">จ่าย 1 🪙 ลด (-1)</button>
+          <button id="btn-adjust-skip" class="btn secondary">ไม่ปรับแต้ม</button>
+        </div>
+      </section>
+
       <section id="draft-panel" class="draft-panel hidden">
         <h3>เลือก Gambler เริ่มต้นคนละ 2 ใบ (ห้ามเลขซ้ำ เช่น ห้าม 1 กับ 1)</h3>
         <div id="draft-status" class="turn-status"></div>
@@ -92,25 +103,30 @@
           <button id="btn-buy-gambler" class="btn secondary">ซื้อ 1 ใบ (จบเทิร์น)</button>
           <button id="btn-flip-mode" class="btn secondary">พลิก 1 ใบ (จบเทิร์น)</button>
           <button id="btn-pass-turn" class="btn secondary">ผ่านเทิร์น</button>
-          <button id="btn-next-phase" class="btn primary">เปิดผล / ถัดไป</button>
+          <button id="btn-next-phase" class="btn primary">จบเฟสซื้อ/พลิก</button>
         </div>
       </section>
 
-      <section class="log-panel">
-        <h4>บันทึกการเล่น</h4>
-        <div id="game-log"></div>
+      <!-- แถวล่าง 2 คอลัมน์: ซ้าย Log / ขวา สรุปผลรวมรอบนี้ (ไม่บังการ์ดผู้เล่น) -->
+      <section class="bottom-panels">
+        <div class="log-panel">
+          <h4>บันทึกการเล่น</h4>
+          <div id="game-log"></div>
+        </div>
+        <div id="round-summary-panel" class="summary-panel">
+          <h4>📊 สรุปผลรวมรอบนี้</h4>
+          <div id="round-summary-body" class="summary-empty">รอจบรอบเพื่อแสดงผลรวมและการจ่ายชิป</div>
+        </div>
       </section>
     </div>
   </main>
 
-  <!-- เลเยอร์เหรียญทองลอยเข้าตัวผู้เล่น -->
   <div id="coin-flight-layer" class="coin-flight-layer" aria-hidden="true"></div>
 
-  <!-- Modal สรุปผลรอบ / จบเกม -->
   <div id="modal-overlay" class="modal-overlay hidden">
     <div id="modal-content" class="modal-box"></div>
   </div>
 
-  <script type="module" src="js/main.js?v=38"></script>
+  <script type="module" src="js/main.js?v=39"></script>
 </body>
 </html>

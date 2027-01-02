@@ -100,7 +100,7 @@ export function draftGamblerCard(state, playerId, rank) {
     if (nextIdx >= next.playerOrder.length) {
       next.phase = "fold_submit";
       next.turnIndex = next.leadIndex;
-      next.bannerText = "รอบที่ 1 ข้ามเฟสซื้อ/สลับ → เข้าสู่เฟสหมอบการ์ดข้างกอง";
+      next.bannerText = `รอบที่ 1 เข้าสู่เฟสหมอบการ์ดข้างกอง — ให้ ${next.players[next.playerOrder[next.leadIndex]].name} (หัวหน้ารอบ) เปิดการ์ดก่อน`;
       next.log.unshift("⏭️ รอบที่ 1 ข้ามเฟสซื้อ/สลับ — เข้าสู่เฟสหมอบการ์ดข้างกอง");
     } else {
       next.turnIndex = nextIdx;
@@ -115,22 +115,29 @@ export function submitSideCard(state, playerId, cardId = null) {
   const p = next.players[playerId];
   if (!p || p.submittedCard) return next;
 
-  // กันเคสค้าง: ถ้ามือว่างให้ดึงการ์ดสำรองจากกองข้างมาลงอัตโนมัติ
+  const leadId = next.playerOrder[next.leadIndex];
+  const isLead = leadId === playerId;
+
+  // หัวหน้ารอบต้องลงเปิดหงายเป็นคนแรกก่อน
+  if (!isLead && !next.players[leadId]?.submittedCard) {
+    next.bannerText = `⚠️ รอ ${next.players[leadId]?.name} (หัวหน้ารอบ) เปิดการ์ดข้างกองก่อน`;
+    return next;
+  }
+
   if (!p.hand.length && next.sideDeck.length > 0) {
     p.hand.push(next.sideDeck.pop());
   }
+
   if (!p.hand.length) {
-    p.submittedCard = { card: { id: "fallback_0", value: 0 }, revealed: next.playerOrder[next.leadIndex] === playerId };
+    p.submittedCard = { card: { id: "fallback_0", value: 0 }, revealed: isLead };
   } else {
     let idx = cardId ? p.hand.findIndex((c) => c.id === cardId) : 0;
     if (idx === -1) idx = 0;
     const [card] = p.hand.splice(idx, 1);
-    const isLead = next.playerOrder[next.leadIndex] === playerId;
     p.submittedCard = { card, revealed: isLead };
     next.log.unshift(isLead ? `👁️ ${p.name} เปิดการ์ดข้างกอง [${card.value}]` : `🤫 ${p.name} หมอบการ์ดข้างกองคว่ำไว้`);
   }
 
-  // หาผู้เล่นคนถัดไปที่ยังไม่ส่งการ์ด
   const remaining = next.playerOrder.filter((id) => !next.players[id].submittedCard);
   if (remaining.length === 0) {
     next.playerOrder.forEach((id) => {
@@ -139,9 +146,12 @@ export function submitSideCard(state, playerId, cardId = null) {
     next.phase = "lead_adjust";
     next.turnIndex = next.leadIndex;
     next.simultaneousFlipActive = true;
-    next.bannerText = `👑 ทุกคนคว่ำครบแล้ว! ${next.players[next.leadIndex].name} ใช้ 1 🪙 ปรับ +1 / -1 หรือข้าม`;
+    next.bannerText = `👑 ทุกคนคว่ำครบแล้ว! ${next.players[leadId].name} ใช้ 1 🪙 ปรับ +1 / -1 หรือข้าม`;
   } else {
     next.turnIndex = next.playerOrder.indexOf(remaining[0]);
+    next.bannerText = isLead
+      ? `👁️ ${p.name} เปิด [${p.submittedCard.card.value}] แล้ว — คนที่เหลือหมอบการ์ดข้างกองได้เลย`
+      : `🤫 ${p.name} หมอบแล้ว — เหลืออีก ${remaining.length} คน`;
   }
   return next;
 }

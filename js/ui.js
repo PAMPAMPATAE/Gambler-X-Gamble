@@ -1,5 +1,5 @@
-import { SIDE_DECK_VALUES, GAMBLER_ROSTER } from "./constants.js?v=35";
-import { getSideStockCounts } from "./game-engine.js?v=35";
+import { SIDE_DECK_VALUES, GAMBLER_ROSTER } from "./constants.js?v=36";
+import { getSideStockCounts } from "./game-engine.js?v=36";
 
 export function renderLobby(room, roomId, myId) {
   document.getElementById("lobby-view").classList.remove("hidden");
@@ -77,7 +77,6 @@ export function renderGame(state, roomId, myId, isHost, handlers) {
     `<div class="side-pill ${v < 0 ? "neg" : "pos"}">${v > 0 ? `+${v}` : v} • เหลือ ${counts[v] ?? 0}</div>`
   ).join("");
 
-  // Detailed Gambler 0-9 Roster
   const rosterEl = document.getElementById("gambler-roster-grid");
   rosterEl.innerHTML = "";
   GAMBLER_ROSTER.forEach((g) => {
@@ -89,15 +88,14 @@ export function renderGame(state, roomId, myId, isHost, handlers) {
     card.innerHTML = `
       <div class="g-top"><span>${g.rank}</span><span>${g.tag}</span></div>
       <div class="g-title">${g.title}</div>
-      <div class="g-stats"><span>ปกติ ${g.normalPower}</span><span>พลิก ${g.flipPower}</span><span>ราคา ${g.cost}🪙</span></div>
+      <div class="g-stats"><span>ปกติ ${g.normalChips}🪙</span><span>พลิก ${g.instantWinOnFlip ? "WIN!" : `${g.flipChips}🪙`}</span><span>ทุน ${g.cost}🪙</span></div>
       <div class="g-effect">${g.effect}</div>
-      <div class="g-stock">ในกอง: ${remaining}/4</div>
+      <div class="g-stock">ในกอง: ${remaining}/${g.qty}</div>
     `;
     card.onclick = () => handlers.onSelectGamblerRank(g.rank);
     rosterEl.appendChild(card);
   });
 
-  // Players
   const playersEl = document.getElementById("players-grid");
   playersEl.innerHTML = "";
   state.playerOrder.forEach((pid, idx) => {
@@ -108,7 +106,7 @@ export function renderGame(state, roomId, myId, isHost, handlers) {
 
     const gChips = p.gamblers.map((g) =>
       `<button type="button" class="gambler-chip ${g.flipped ? "flipped" : ""}" style="background:${g.bg}" title="${g.effect}">` +
-      `G${g.rank} ${g.title} • ${g.flipped ? `พลิก ${g.flipPower}` : `ปกติ ${g.normalPower}`}</button>`
+      `G${g.rank} ${g.title} • ${g.flipped ? (g.instantWinOnFlip ? "WIN!" : `พลิก ${g.flipChips}🪙`) : `ปกติ ${g.normalChips}🪙`}</button>`
     ).join("");
 
     const sub = p.submittedCard

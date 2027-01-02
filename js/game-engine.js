@@ -1,89 +1,138 @@
-import { WIN_COINS, TABLE_NAMES, buildGamblerHand, shuffle } from "./constants.js?v=32";
+import {
+  WIN_COINS,
+  STARTING_CHIPS,
+  SIDE_CARD_VALUES,
+  buildGamblerDeck,
+  buildSideDeck
+} from "./constants.js?v=33";
+
+function takeStarterCard(deck, targetRank) {
+  const idx = deck.findIndex((c) => c.rank === targetRank);
+  if (idx !== -1) return deck.splice(idx, 1)[0];
+  return deck.pop();
+}
 
 export function createInitialGameState(playerOrder, playerNames) {
+  const gamblerDeck = buildGamblerDeck();
+  const sideDeck = buildSideDeck();
+
   const players = {};
   playerOrder.forEach((id) => {
-    players[id] = { id, name: playerNames[id], coins: 0, hand: buildGamblerHand() };
+    const card0 = takeStarterCard(gamblerDeck, 0);
+    const card1 = takeStarterCard(gamblerDeck, 1);
+    players[id] = {
+      id,
+      name: playerNames[id],
+      coins: STARTING_CHIPS,
+      hand: [card0, card1].filter(Boolean),
+      tableCards: [],
+      modifiers: [] // side cards (-1, 2, 3) placed beside/on the player's gambler setup
+    };
   });
 
-  const state = {
+  const sideCounts = Object.fromEntries(
+    SIDE_CARD_VALUES.map((v) => [v, sideDeck.filter((c) => c.value === v).length])
+  );
+
+  return {
     phase: "playing",
     round: 1,
     winCoins: WIN_COINS,
     playerOrder,
     players,
+    gamblerDeck,
+    sideDeck,
+    sideCounts,
     turnIndex: 0,
-    selectedTableIndex: 0,
-    challengedTableIndex: null,
-    tables: [],
+    selectedPlayerId: playerOrder[0] || null,
+    selectedGamblerRank: 0,
+    selectedSideValue: -1,
     winnerIds: [],
-    log: ["เริ่มภารกิจปิดคาสิโน! เป้าหมายแรกที่เก็บครบ 20 เหรียญชนะ"]
+    log: [
+      `เซ็ตอัปเสร็จสิ้น! 0–9 (อย่างละ 4 ใบ), ข้างกอง -1, 2, 3 (อย่างละ 4 ใบ), ทุกคนเริ่มที่ ${STARTING_CHIPS} เหรียญ + ไพ่มือ 0 และ 1`
+    ]
   };
-  return dealRoundTables(state);
 }
 
-export function dealRoundTables(prev) {
-  const next = JSON.parse(JSON.stringify(prev));
-  const pools = shuffle([6, 5, 4, 4, 3, 2]);
-  next.tables = TABLE_NAMES.map((name, idx) => ({
-    id: idx,
-    name,
-    coins: pools[idx * 2] + pools[idx * 2 + 1],
-    entries: []
-  }));
-  next.challengedTableIndex = null;
-  next.playerOrder.forEach((id) => {
-    if (next.players[id].hand.length < 2) next.players[id].hand = buildGamblerHand();
-  });
-  next.log.unshift(`🎲 รอบที่ ${next.round} เปิด 3 โต๊ะเดิมพันในคาสิโน`);
-  return next;
+function syncSideCounts(state) {
+  state.sideCounts = Object.fromEntries(
+    SIDE_CARD_VALUES.map((v) => [v, state.sideDeck.filter((c) => c.value === v).length])
+  );
 }
 
-export function hireGamblerToTable(state, playerId, tableIndex, cardId) {
+export function drawGamblerToHand(state, playerId) {
   const next = JSON.parse(JSON.stringify(state));
   const p = next.players[playerId];
-  const table = next.tables[tableIndex];
-  if (!p || !table || next.phase !== "playing") return next;
-  const cardIdx = p.hand.findIndex((c) => c.id === cardId);
-  if (cardIdx === -1) return next;
-  const [card] = p.hand.splice(cardIdx, 1);
-  table.entries.push({ ownerId: playerId, ownerName: p.name, card, faceDown: true });
-  next.log.unshift(`🕵️ ${p.name} ส่งนักพนันลับลง ${table.name}`);
+  if (!p || !next.gamblerDeck.length || next.phase !== "playing") return next;
+  const card = next.gamblerDeck.pop();
+  p.hand.push(card);
+  next.log.unshift(`🃏 ${p.name} จั่ว Gambler 1 ใบ (เหลือในกอง ${next.gamblerDeck.length})`);
   next.turnIndex = (next.turnIndex + 1) % next.playerOrder.length;
   return next;
 }
 
-export function challengeTable(state, challengerId, tableIndex) {
+export function playHandCardToTable(state, playerId, cardId) {
   const next = JSON.parse(JSON.stringify(state));
-  const table = next.tables[tableIndex];
-  if (!table || !table.entries.length || next.phase !== "playing") return next;
-  next.challengedTableIndex = tableIndex;
-  const last = table.entries[table.entries.length - 1];
-  if (last.ownerId === challengerId) return next;
-  if (last.card.isX) {
-    next.players[challengerId].coins = Math.max(0, next.players[challengerId].coins - 2);
-    next.log.unshift(`💥 ${next.players[challengerId].name} จับผิดพลาด! เจอการ์ด X เสีย 2 เหรียญ`);
-  } else {
-    last.ownerId = challengerId;
-    last.ownerName = next.players[challengerId].name;
-    next.log.unshift(`🎯 ${next.players[challengerId].name} จับบลัฟสำเร็จ! ยึดนักพนันที่ ${table.name}`);
+  const p = next.players[playerId];
+  if (!p || next.phase !== "playing") return next;
+  const idx = p.hand.findIndex((c) => c.id === cardId);
+  if (idx === -1) return next;
+  const [card] = p.hand.splice(idx, 1);
+  p.tableCards.push(card);
+  next.log.unshift(`🎴 ${p.name} ลงการ์ด Gambler [${card.rank}]`);
+  next.turnIndex = (next.turnIndex + 1) % next.playerOrder.length;
+  return next;
+}
+
+export function attachSideCardToTarget(state, actorId, targetPlayerId, sideValue) {
+  const next = JSON.parse(JSON.stringify(state));
+  const actor = next.players[actorId];
+  const target = next.players[targetPlayerId];
+  if (!actor || !target || next.phase !== "playing") return next;
+
+  const idx = next.sideDeck.findIndex((c) => c.value === sideValue);
+  if (idx === -1) {
+    next.log.unshift(`⚠️ การ์ดข้างกอง [${sideValue}] หมดแล้ว`);
+    return next;
   }
+  const [card] = next.sideDeck.splice(idx, 1);
+  target.modifiers.push(card.value);
+  syncSideCounts(next);
+  next.log.unshift(`📎 ${actor.name} แปะการ์ดข้างกอง [${sideValue > 0 ? `+${sideValue}` : sideValue}] ให้ ${target.name}`);
+  next.turnIndex = (next.turnIndex + 1) % next.playerOrder.length;
   return next;
 }
 
 export function resolveRound(state) {
   const next = JSON.parse(JSON.stringify(state));
-  next.tables.forEach((table) => {
-    if (!table.entries.length) return;
-    table.entries.forEach((e) => { e.faceDown = false; });
-    const hasOne = table.entries.some((e) => e.card.value === 1);
-    const power = (c) => (c.isX && hasOne ? 0 : c.value);
-    const top = Math.max(...table.entries.map((e) => power(e.card)));
-    const winners = table.entries.filter((e) => power(e.card) === top);
-    const share = Math.floor(table.coins / winners.length);
-    winners.forEach((w) => { next.players[w.ownerId].coins += share; });
-    next.log.unshift(`🏆 ${table.name}: ${winners.map((w) => w.ownerName).join(", ")} กวาด ${share} เหรียญ`);
+  let bestScore = -Infinity;
+  const scores = {};
+
+  next.playerOrder.forEach((id) => {
+    const p = next.players[id];
+    const base = p.tableCards.reduce((sum, c) => sum + c.rank, 0);
+    const mod = p.modifiers.reduce((sum, v) => sum + v, 0);
+    const total = base + mod;
+    scores[id] = total;
+    if (total > bestScore) bestScore = total;
   });
+
+  const roundWinners = next.playerOrder.filter((id) => scores[id] === bestScore);
+  roundWinners.forEach((id) => {
+    next.players[id].coins += 3;
+    next.players[id].tableCards = [];
+    next.players[id].modifiers = [];
+  });
+  next.playerOrder.forEach((id) => {
+    if (!roundWinners.includes(id)) {
+      next.players[id].tableCards = [];
+      next.players[id].modifiers = [];
+    }
+  });
+
+  next.log.unshift(
+    `🏆 รอบที่ ${next.round}: ${roundWinners.map((id) => next.players[id].name).join(", ")} ชนะ (แต้ม ${bestScore}) +3 เหรียญ`
+  );
 
   const champs = next.playerOrder.filter((id) => next.players[id].coins >= next.winCoins);
   if (champs.length) {
@@ -92,6 +141,7 @@ export function resolveRound(state) {
     next.log.unshift(`👑 ปิดคาสิโนสำเร็จ! ผู้ชนะคือ ${champs.map((id) => next.players[id].name).join(", ")}`);
     return next;
   }
+
   next.round += 1;
-  return dealRoundTables(next);
+  return next;
 }

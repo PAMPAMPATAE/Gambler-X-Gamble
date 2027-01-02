@@ -1,6 +1,12 @@
-import { createRoom, joinRoom, startGameInRoom, pushGameState, subscribeToRoom } from "./network.js?v=32";
-import { createInitialGameState, hireGamblerToTable, challengeTable, resolveRound } from "./game-engine.js?v=32";
-import { renderLobby, renderGame } from "./ui.js?v=32";
+import { createRoom, joinRoom, startGameInRoom, pushGameState, subscribeToRoom } from "./network.js?v=33";
+import {
+  createInitialGameState,
+  drawGamblerToHand,
+  playHandCardToTable,
+  attachSideCardToTarget,
+  resolveRound
+} from "./game-engine.js?v=33";
+import { renderLobby, renderGame } from "./ui.js?v=33";
 
 const BOT_NAMES = ["บอท แจ็ก", "บอท ซาร่า", "บอท คีธ", "บอท มายา", "บอท โทนี่"];
 let currentRoomId = null, myPlayerId = null, latestRoom = null, unsubscribeRoom = null;
@@ -23,20 +29,29 @@ function scheduleBot() {
   if (!botIds.has(activeId)) return;
   botTimer = setTimeout(() => {
     const bot = localState.players[activeId];
-    const card = bot.hand[0];
-    if (card) localState = hireGamblerToTable(localState, activeId, localState.turnIndex % 3, card.id);
-    if (localState.tables.every((t) => t.entries.length >= 2)) localState = resolveRound(localState);
+    if (bot.hand.length) {
+      localState = playHandCardToTable(localState, activeId, bot.hand[0].id);
+    } else if (localState.gamblerDeck.length) {
+      localState = drawGamblerToHand(localState, activeId);
+    }
     renderLocal();
   }, 600);
 }
 
+function makeHandlers(getter, setter) {
+  return {
+    onSelectGambler: (rank) => { const s = getter(); setter({ ...s, selectedGamblerRank: rank }); },
+    onSelectSide: (val) => { const s = getter(); setter({ ...s, selectedSideValue: val }); },
+    onSelectPlayer: (pid) => { const s = getter(); setter({ ...s, selectedPlayerId: pid }); },
+    onDrawGambler: () => { const s = getter(); const pid = s.playerOrder[s.turnIndex]; setter(drawGamblerToHand(s, pid)); },
+    onPlayHandCard: (cardId) => { const s = getter(); const pid = s.playerOrder[s.turnIndex]; setter(playHandCardToTable(s, pid, cardId)); },
+    onAttachSide: (targetId, val) => { const s = getter(); const pid = s.playerOrder[s.turnIndex]; setter(attachSideCardToTarget(s, pid, targetId, val)); },
+    onResolve: () => { const s = getter(); setter(resolveRound(s)); }
+  };
+}
+
 function renderLocal() {
-  renderGame(localState, "LOCAL + AI", "local_1", true, {
-    onSelectTable: (idx) => { localState.selectedTableIndex = idx; renderLocal(); },
-    onHire: (tIdx, cardId) => { localState = hireGamblerToTable(localState, "local_1", tIdx, cardId); renderLocal(); },
-    onChallenge: (tIdx) => { localState = challengeTable(localState, "local_1", tIdx); renderLocal(); },
-    onResolve: () => { localState = resolveRound(localState); renderLocal(); }
-  });
+  renderGame(localState, "LOCAL + AI", "local_1", true, makeHandlers(() => localState, (next) => { localState = next; renderLocal(); }));
   scheduleBot();
 }
 
@@ -49,12 +64,10 @@ function attachRoom(roomId, playerId) {
     if (!room) return;
     if (room.status === "playing" && room.gameState) {
       const isHost = room.hostId === myPlayerId;
-      renderGame(room.gameState, roomId, myPlayerId, isHost, {
-        onSelectTable: (idx) => pushGameState(roomId, { ...room.gameState, selectedTableIndex: idx }),
-        onHire: (tIdx, cardId) => pushGameState(roomId, hireGamblerToTable(room.gameState, myPlayerId, tIdx, cardId)),
-        onChallenge: (tIdx) => pushGameState(roomId, challengeTable(room.gameState, myPlayerId, tIdx)),
-        onResolve: () => pushGameState(roomId, resolveRound(room.gameState))
-      });
+      renderGame(room.gameState, roomId, myPlayerId, isHost, makeHandlers(
+        () => room.gameState,
+        (next) => pushGameState(roomId, next)
+      ));
     } else renderLobby(room, roomId, myPlayerId);
   }, (e) => setError(e?.message || "เชื่อมต่อห้องไม่สำเร็จ"));
 }
@@ -73,7 +86,7 @@ document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("btn-local")?.addEventListener("click", () => {
     clearBotTimer();
     const name = document.getElementById("player-name").value.trim() || "บอส 1";
-    const total = Math.min(6, Math.max(3, Number(document.getElementById("bot-count")?.value || 3)));
+    const total = Math.min(6, Math.max(2, Number(document.getElementById("bot-count")?.value || 4)));
     const ids = ["local_1"], names = { local_1: name };
     botIds = new Set();
     for (let i = 1; i < total; i++) { const bid = `bot_${i}`; ids.push(bid); names[bid] = BOT_NAMES[(i - 1) % BOT_NAMES.length]; botIds.add(bid); }

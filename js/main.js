@@ -1,13 +1,14 @@
-import { createRoom, joinRoom, startGameInRoom, pushGameState, subscribeToRoom } from "./network.js?v=35";
+import { createRoom, joinRoom, startGameInRoom, pushGameState, subscribeToRoom } from "./network.js?v=30";
 import {
   createInitialGameState,
   draftGamblerCard,
   submitSideCard,
   buyGamblerForPlayer,
   toggleGamblerMode,
+  passBuyTurn,
   advancePhase
-} from "./game-engine.js?v=35";
-import { renderLobby, renderGame } from "./ui.js?v=35";
+} from "./game-engine.js?v=37";
+import { renderLobby, renderGame } from "./ui.js?v=37";
 
 const BOT_NAMES = ["บอท แจ็ก", "บอท ซาร่า", "บอท คีธ", "บอท มายา", "บอท โทนี่"];
 let currentRoomId = null, myPlayerId = null, latestRoom = null, unsubscribeRoom = null;
@@ -26,16 +27,12 @@ function setError(msg) { const el = document.getElementById("lobby-error"); if (
 function scheduleBot() {
   clearBotTimer();
   if (!localState || localState.phase === "gameover") return;
-
-  // Slower pacing so players can read each phase & payout animation
   if (localState.phase === "reveal_payout") {
-    botTimer = setTimeout(() => { localState = advancePhase(localState); renderLocal(); }, 2200);
+    botTimer = setTimeout(() => { localState = advancePhase(localState); renderLocal(); }, 2600);
     return;
   }
-
   const activeId = localState.playerOrder[localState.turnIndex];
   if (!botIds.has(activeId)) return;
-
   botTimer = setTimeout(() => {
     const bot = localState.players[activeId];
     if (localState.phase === "setup_draft") {
@@ -44,9 +41,12 @@ function scheduleBot() {
       if (option) localState = draftGamblerCard(localState, activeId, option);
     } else if (localState.phase === "fold_submit" && bot.hand.length && !bot.submittedCard) {
       localState = submitSideCard(localState, activeId, bot.hand[0].id);
+    } else if (localState.phase === "buy_or_flip") {
+      const affordable = bot.coins >= 1 ? buyGamblerForPlayer(localState, activeId, 1) : null;
+      localState = (affordable && affordable !== localState) ? affordable : passBuyTurn(localState, activeId);
     }
     renderLocal();
-  }, 1350);
+  }, 1400);
 }
 
 function makeHandlers(getter, setter) {
@@ -56,6 +56,7 @@ function makeHandlers(getter, setter) {
     onSubmitSide: (cardId) => { const s = getter(); const pid = s.playerOrder[s.turnIndex]; setter(submitSideCard(s, pid, cardId)); },
     onBuyGambler: (pid, rank) => setter(buyGamblerForPlayer(getter(), pid, rank)),
     onToggleFlip: (pid, gId) => setter(toggleGamblerMode(getter(), pid, gId)),
+    onPassTurn: (pid) => setter(passBuyTurn(getter(), pid)),
     onAdvancePhase: () => setter(advancePhase(getter()))
   };
 }

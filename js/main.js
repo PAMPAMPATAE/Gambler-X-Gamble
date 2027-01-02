@@ -9,8 +9,8 @@ import {
   passBuyTurn,
   continueFromRoundSummary,
   advancePhase
-} from "./game-engine.js?v=42";
-import { renderLobby, renderGame } from "./ui.js?v=42";
+} from "./game-engine.js?v=44";
+import { renderLobby, renderGame } from "./ui.js?v=44";
 
 const BOT_NAMES = ["บอท แจ็ก", "บอท ซาร่า", "บอท คีธ", "บอท มายา", "บอท โทนี่"];
 let currentRoomId = null, myPlayerId = null, latestRoom = null, unsubscribeRoom = null;
@@ -31,19 +31,8 @@ function scheduleBot() {
   if (!localState || ["gameover", "round_summary"].includes(localState.phase)) return;
 
   if (localState.phase === "fold_submit") {
-    const leadId = localState.playerOrder[localState.leadIndex];
-    const leadPlayer = localState.players[leadId];
-    if (leadPlayer && !leadPlayer.submittedCard) {
-      if (!botIds.has(leadId)) return;
-      botTimer = setTimeout(() => {
-        const bot = localState.players[leadId];
-        localState = submitSideCard(localState, leadId, bot?.hand?.[0]?.id || null);
-        renderLocal();
-      }, 900);
-      return;
-    }
     const pendingBotId = localState.playerOrder.find(
-      (id) => id !== leadId && botIds.has(id) && !localState.players[id]?.submittedCard
+      (id) => botIds.has(id) && !localState.players?.[id]?.submittedCard
     );
     if (!pendingBotId) return;
     botTimer = setTimeout(() => {
@@ -66,8 +55,22 @@ function scheduleBot() {
     } else if (localState.phase === "lead_adjust") {
       localState = applyLeadAdjustment(localState, activeId, 0);
     } else if (localState.phase === "buy_or_flip") {
-      const affordable = bot.coins >= 1 ? buyGamblerForPlayer(localState, activeId, 1) : null;
-      localState = (affordable && affordable !== localState) ? affordable : passBuyTurn(localState, activeId);
+      const boughtKey = `${localState.round}_${activeId}`;
+      const alreadyBoughtThisRound = Boolean(localState.botBoughtRounds?.[boughtKey]);
+      const ownedRanks = new Set((bot.gamblers || []).map((g) => g.rank));
+      const candidateRank = [2, 3, 1].find((r) => !ownedRanks.has(r) && bot.coins >= 1);
+
+      if (!alreadyBoughtThisRound && candidateRank) {
+        const afterBuy = buyGamblerForPlayer(localState, activeId, candidateRank);
+        if (afterBuy !== localState) {
+          afterBuy.botBoughtRounds = { ...(afterBuy.botBoughtRounds || {}), [boughtKey]: true };
+          localState = afterBuy;
+        } else {
+          localState = passBuyTurn(localState, activeId);
+        }
+      } else {
+        localState = passBuyTurn(localState, activeId);
+      }
     }
     renderLocal();
   }, 1150);

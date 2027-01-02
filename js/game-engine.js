@@ -33,7 +33,7 @@ export function createInitialGameState(playerOrder, playerNames) {
   });
 
   return {
-    phase: "setup_draft", // setup_draft -> buy_or_flip -> fold_submit -> round_summary -> gameover
+    phase: "setup_draft", // setup_draft -> buy_or_flip -> fold_submit -> lead_adjust -> round_summary -> gameover
     round: 1,
     leadIndex: 0,
     turnIndex: 0,
@@ -47,6 +47,7 @@ export function createInitialGameState(playerOrder, playerNames) {
     draftPicks: {},
     selectedGamblerRank: 1,
     buyTurnActionsLeft: 1,
+    leadAdjustment: 0, // -1, 0, or +1 paid by lead player (1 coin)
     simultaneousFlipActive: false,
     lastPayouts: {},
     lastTransfers: [],
@@ -91,7 +92,6 @@ export function draftGamblerCard(state, playerId, rank) {
   if (picks.length >= 2) {
     const nextIdx = next.turnIndex + 1;
     if (nextIdx >= next.playerOrder.length) {
-      // รอบ 1 ข้ามเฟสซื้อ/พลิก เพราะนับการเลือก Gambler ตอนเซ็ตอัปเป็นเฟสนี้แล้ว
       next.phase = "fold_submit";
       next.turnIndex = next.leadIndex;
       next.bannerText = "รอบที่ 1 ข้ามเฟสซื้อ/สลับ → เข้าสู่เฟสหมอบการ์ดข้างกอง";
@@ -103,32 +103,90 @@ export function draftGamblerCard(state, playerId, rank) {
   return next;
 }
 
+export function submitSideCard(state, playerId, cardId) {
+  const next = JSON.parse(JSON.stringify(state));
+  if (next.phase !== "fold_submit") return next;
+  const p = next.players[playerId];
+  if (!p || p.submittedCard) return next;
+
+  const idx = p.hand.findIndex((c) => c.id === cardId);
+  if (idx === -1) return next;
+  const [card] = p.hand.splice(idx, 1);
+
+  const isLead = next.playerOrder[next.leadIndex] === playerId;
+  p.submittedCard = { card, revealed: isLead };
+  next.bannerText = isLead
+    ? `👑 ${p.name} (หัวหน้ารอบ) เปิดการ์ดข้างกอง [${card.value}]`
+    : `🤫 ${p.name} หมอบการ์ดข้างกองคว่ำไว้`;
+  next.log.unshift(isLead ? `👁️ ${p.name} เปิดการ์ดข้างกอง [${card.value}]` : `🤫 ${p.name} หมอบการ์ดข้างกองคว่ำไว้`);
+
+  if (next.playerOrder.every((id) => Boolean(next.players[id].submittedCard))) {
+    next.playerOrder.forEach((id) => {
+      if (next.players[id].submittedCard) next.players[id].submittedCard.revealed = true;
+    });
+    next.phase = "lead_adjust";
+    next.turnIndex = next.leadIndex;
+    next.simultaneousFlipActive = true;
+    next.bannerText = `👑 ทุกคนคว่ำครบแล้ว! ${next.players[next.leadIndex].name} ใช้ 1 🪙 ปรับ +1 / -1 หรือข้าม`;
+  } else {
+    next.turnIndex = (next.turnIndex + 1) % next.playerOrder.length;
+  }
+  return next;
+}
+
+export function applyLeadAdjustment(state, playerId, delta) {
+  const next = JSON.parse(JSON.stringify(state));
+  const leadId = next.playerOrder[next.leadIndex];
+  if (next.phase !== "lead_adjust" || playerId !== leadId) return next;
+
+  const lead = next.players[leadId];
+  if (delta === 1 || delta === -1) {
+    if (lead.coins < 1) {
+      next.bannerText = `⚠️ ${lead.name} มีชิปไม่พอใช้ 1 🪙`;
+      return next;
+    }
+    lead.coins -= 1;
+    next.bank += 1;
+    next.leadAdjustment = delta;
+    next.log.unshift(`👑 ${lead.name} จ่าย 1 🪙 ปรับแต้มรอบนี้ ${delta > 0 ? "+1" : "-1"}`);
+  } else {
+    next.leadAdjustment = 0;
+    next.log.unshift(`👑 ${lead.name} ไม่ปรับแต้มรอบนี้`);
+  }
+
+  return buildRoundSummaryAndPayout(next);
+}
+
 function buildRoundSummaryAndPayout(next) {
   next.lastPayouts = {};
   next.lastTransfers = [];
 
+  const adj = next.leadAdjustment || 0;
   const rows = [];
-  let maxTotal = -Infinity;
 
   next.playerOrder.forEach((id) => {
     const p = next.players[id];
     if (p.submittedCard) p.submittedCard.revealed = true;
     const gPower = p.gamblers.reduce((sum, g) => sum + (g.flipped ? g.flipChips : g.normalChips), 0);
     const sVal = p.submittedCard ? p.submittedCard.card.value : 0;
-    const total = gPower + sVal;
-    if (total > maxTotal) maxTotal = total;
+    const rawTotal = gPower + sVal;
+    const adjustedTotal = rawTotal + adj;
     rows.push({
       id,
       name: p.name,
       gamblerPower: gPower,
       sideValue: sVal,
-      total,
-      payout: 0
+      rawTotal,
+      adjustedTotal,
+      payout: 0,
+      isWinner: false
     });
   });
 
+  // หาผลรวมสูงสุด (ถ้ามีคนเท่ากัน ทุกคนที่ได้ผลรวมนั้นจะได้เงินด้วย)
+  const maxTotal = Math.max(...rows.map((r) => r.adjustedTotal));
   const matchedIds = maxTotal > 0
-    ? rows.filter((r) => r.total === maxTotal).map((r) => r.id)
+    ? rows.filter((r) => r.adjustedTotal === maxTotal).map((r) => r.id)
     : [];
 
   let note = "";
@@ -141,7 +199,7 @@ function buildRoundSummaryAndPayout(next) {
     if (richest && half > 0) {
       richest.coins -= half;
       next.fumbleStock += half;
-      next.lastTransfers.push({ from: "fumble", to: richestId, amount: half, isDividend: true });
+      next.lastTransfers.push({ from: "fumble", to: richestId, amount: half });
       note = `ไม่ตรงเงื่อนไข! ${richest.name} (รวยสุด) แบ่งชิป /2 = ${half} 🪙 เข้า Fumble Stock`;
       next.log.unshift(`📉 ${note}`);
     } else {
@@ -149,15 +207,15 @@ function buildRoundSummaryAndPayout(next) {
     }
   } else {
     instantWinIds = matchedIds.filter((id) => next.players[id].gamblers.some((g) => g.flipped && g.instantWinOnFlip));
-    const reward = Math.min(next.bank, 3);
-    const share = Math.floor(reward / matchedIds.length);
-    next.bank -= share * matchedIds.length;
+    const rewardPerWinner = Math.min(next.bank, 3);
+    const totalPaid = rewardPerWinner * matchedIds.length;
+    next.bank -= totalPaid;
     matchedIds.forEach((id) => {
-      next.players[id].coins += share;
-      next.lastPayouts[id] = (next.lastPayouts[id] || 0) + share;
-      next.lastTransfers.push({ from: "bank", to: id, amount: share });
+      next.players[id].coins += rewardPerWinner;
+      next.lastPayouts[id] = (next.lastPayouts[id] || 0) + rewardPerWinner;
+      next.lastTransfers.push({ from: "bank", to: id, amount: rewardPerWinner });
     });
-    note = `${matchedIds.map((id) => next.players[id].name).join(", ")} ได้รับคนละ ${share} 🪙 จากแบงก์`;
+    note = `ผลรวมสูงสุด ${maxTotal}: ${matchedIds.map((id) => next.players[id].name).join(", ")} ได้รับคนละ ${rewardPerWinner} 🪙 จากแบงก์`;
     next.log.unshift(`🏆 สรุปรอบ ${next.round}: ${note}`);
   }
 
@@ -181,37 +239,13 @@ function buildRoundSummaryAndPayout(next) {
 
   next.roundSummary = {
     round: next.round,
+    adjustment: adj,
     rows,
     note,
     instantWinIds
   };
   next.phase = "round_summary";
-  next.simultaneousFlipActive = true;
-  next.bannerText = `📊 สรุปรอบที่ ${next.round} — ตรวจสอบผลและรอปุ่มเริ่มเฟสซื้อ/พลิกรอบใหม่`;
-}
-
-export function submitSideCard(state, playerId, cardId) {
-  const next = JSON.parse(JSON.stringify(state));
-  if (next.phase !== "fold_submit") return next;
-  const p = next.players[playerId];
-  if (!p || p.submittedCard) return next;
-
-  const idx = p.hand.findIndex((c) => c.id === cardId);
-  if (idx === -1) return next;
-  const [card] = p.hand.splice(idx, 1);
-
-  const isLead = next.playerOrder[next.leadIndex] === playerId;
-  p.submittedCard = { card, revealed: isLead };
-  next.bannerText = isLead
-    ? `👑 ${p.name} (หัวหน้ารอบ) เปิดการ์ดข้างกอง [${card.value}]`
-    : `🤫 ${p.name} หมอบการ์ดข้างกองคว่ำไว้`;
-  next.log.unshift(isLead ? `👁️ ${p.name} เปิดการ์ดข้างกอง [${card.value}]` : `🤫 ${p.name} หมอบการ์ดข้างกองคว่ำไว้`);
-
-  if (next.playerOrder.every((id) => Boolean(next.players[id].submittedCard))) {
-    buildRoundSummaryAndPayout(next);
-  } else {
-    next.turnIndex = (next.turnIndex + 1) % next.playerOrder.length;
-  }
+  next.bannerText = `📊 สรุปรอบที่ ${next.round} (แสดงด้านล่างข้าง Log) — กด 'ไปเฟสซื้อ/พลิกรอบถัดไป' เพื่อเริ่มรอบใหม่`;
   return next;
 }
 
@@ -297,6 +331,7 @@ export function continueFromRoundSummary(state) {
   next.simultaneousFlipActive = false;
   next.lastPayouts = {};
   next.lastTransfers = [];
+  next.leadAdjustment = 0;
 
   const instantWins = next.roundSummary?.instantWinIds || [];
   const coinChamps = next.playerOrder.filter((id) => next.players[id].coins >= next.winCoins);
@@ -304,7 +339,6 @@ export function continueFromRoundSummary(state) {
   if (champs.length > 0) {
     next.phase = "gameover";
     next.winnerIds = champs;
-    next.roundSummary = null;
     return next;
   }
 
@@ -314,7 +348,6 @@ export function continueFromRoundSummary(state) {
     p.submittedCard = null;
   });
 
-  next.roundSummary = null;
   next.round += 1;
   next.leadIndex = (next.leadIndex + 1) % next.playerOrder.length;
   next.turnIndex = next.leadIndex;

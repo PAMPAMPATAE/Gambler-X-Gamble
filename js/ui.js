@@ -1,4 +1,5 @@
-import { GAMBLER_ROSTER, SIDE_CARD_VALUES } from "./constants.js?v=33";
+import { SIDE_DECK_VALUES, GAMBLER_ROSTER } from "./constants.js?v=34";
+import { getSideStockCounts } from "./game-engine.js?v=34";
 
 export function renderLobby(room, roomId, myId) {
   document.getElementById("lobby-view").classList.remove("hidden");
@@ -27,90 +28,101 @@ export function renderGame(state, roomId, myId, isHost, handlers) {
   badge.classList.remove("hidden");
 
   const activeId = state.playerOrder[state.turnIndex];
-  const isMyTurn = state.phase === "playing" && activeId === myId;
+  const isMyTurn = activeId === myId;
   const me = state.players[myId] || state.players[activeId];
 
+  const phaseLabel = {
+    setup_draft: "เซ็ตอัป: เลือก Gambler 1–3 (2 ใบ)",
+    buy_or_flip: "เฟส 1: ซื้อ / สลับโหมด Gambler",
+    fold_submit: "เฟส 2: หมอบการ์ดข้างกอง (หัวหน้ารอบเปิด)",
+    reveal_payout: "เฟส 3–4: เปิดผลและจ่ายเงินจากแบงก์",
+    gameover: "จบเกม"
+  }[state.phase] || state.phase;
+
   document.getElementById("round-indicator").textContent = `รอบที่ ${state.round}`;
-  document.getElementById("deck-counts").textContent =
-    `กอง 0–9: ${state.gamblerDeck.length} | ข้างกอง (-1,2,3): ${state.sideDeck.length}`;
-  document.getElementById("goal-indicator").textContent = `เป้า: ${state.winCoins} เหรียญ`;
+  document.getElementById("phase-indicator").textContent = phaseLabel;
+  document.getElementById("bank-indicator").textContent = `แบงก์: ${state.bank} 🪙 • เป้า: ${state.winCoins} 🪙`;
 
-  // Side deck (-1, 2, 3)
-  const sideEl = document.getElementById("side-deck-grid");
-  sideEl.innerHTML = "";
-  SIDE_CARD_VALUES.forEach((val) => {
-    const count = state.sideCounts?.[val] ?? 0;
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = `side-card-btn ${val < 0 ? "neg" : "pos"} ${state.selectedSideValue === val ? "selected" : ""}`;
-    btn.innerHTML = `<span>การ์ด ${val > 0 ? `+${val}` : val}</span><span>เหลือ ${count}/4</span>`;
-    btn.onclick = () => handlers.onSelectSide(val);
-    sideEl.appendChild(btn);
-  });
+  // Setup Draft Panel
+  const draftPanel = document.getElementById("draft-panel");
+  if (state.phase === "setup_draft") {
+    draftPanel.classList.remove("hidden");
+    const myPicks = state.draftPicks?.[myId] || [];
+    document.getElementById("draft-status").textContent =
+      `ตาของ ${state.players[activeId]?.name} — คุณเลือกแล้ว: [${myPicks.join(", ") || "-"}]`;
+    const choices = document.getElementById("draft-choices");
+    choices.innerHTML = "";
+    [1, 2, 3].forEach((rank) => {
+      const info = GAMBLER_ROSTER.find((g) => g.rank === rank);
+      const alreadyPicked = myPicks.includes(rank);
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = `draft-btn ${alreadyPicked ? "picked" : ""}`;
+      btn.textContent = `Gambler ${rank} (${info?.title || ""})${alreadyPicked ? " ✓" : ""}`;
+      btn.disabled = !isMyTurn || alreadyPicked || myPicks.length >= 2;
+      btn.onclick = () => handlers.onDraftGambler(rank);
+      choices.appendChild(btn);
+    });
+  } else {
+    draftPanel.classList.add("hidden");
+  }
 
-  // Gambler 0-9 roster (4 pcs each reference)
-  const rosterEl = document.getElementById("gambler-roster-grid");
-  rosterEl.innerHTML = "";
-  GAMBLER_ROSTER.forEach((g) => {
-    const remaining = state.gamblerDeck.filter((c) => c.rank === g.rank).length;
-    const card = document.createElement("button");
-    card.type = "button";
-    card.className = `gambler-card ${state.selectedGamblerRank === g.rank ? "selected" : ""}`;
-    card.style.background = g.bg;
-    card.innerHTML = `
-      <div class="gambler-top"><span>${g.rank}</span><span>×4</span></div>
-      <div class="gambler-name">${g.title}</div>
-      <div class="gambler-meta">${g.bonus} • กอง ${remaining}</div>
-    `;
-    card.onclick = () => handlers.onSelectGambler(g.rank);
-    rosterEl.appendChild(card);
-  });
+  // Side Deck stock
+  const counts = getSideStockCounts(state);
+  document.getElementById("side-stock-grid").innerHTML = SIDE_DECK_VALUES.map((v) =>
+    `<div class="side-pill ${v < 0 ? "neg" : "pos"}">${v > 0 ? `+${v}` : v} • เหลือ ${counts[v] ?? 0}</div>`
+  ).join("");
 
   // Players
   const playersEl = document.getElementById("players-grid");
   playersEl.innerHTML = "";
-  state.playerOrder.forEach((pid) => {
+  state.playerOrder.forEach((pid, idx) => {
     const p = state.players[pid];
     const seat = document.createElement("div");
-    seat.className = `boss-seat ${pid === activeId ? "active-turn" : ""} ${state.selectedPlayerId === pid ? "selected" : ""}`;
-    const handPills = p.hand.map((c) => `<span class="hand-pill">${pid === myId || isHost ? c.rank : "?"}</span>`).join("");
-    const modPills = p.modifiers.map((m) => `<span class="mod-pill">${m > 0 ? `+${m}` : m}</span>`).join("");
+    seat.className = `boss-seat ${pid === activeId && state.phase !== "gameover" ? "active-turn" : ""}`;
+    const gChips = p.gamblers.map((g) =>
+      `<span class="gambler-chip" style="background:${g.bg}">G${g.rank} (${g.flipped ? `Flip ${g.flipPower}` : `Norm ${g.normalPower}`})</span>`
+    ).join("");
+    const sub = p.submittedCard
+      ? `<span class="side-card-chip ${p.submittedCard.revealed ? "" : "face-down"}">${
+          p.submittedCard.revealed ? `ลง ${p.submittedCard.card.value}` : "คว่ำอยู่"
+        }</span>`
+      : `<span class="side-card-chip">ยังไม่ลง</span>`;
     seat.innerHTML = `
-      <div class="boss-head"><span>${p.name}${pid === myId ? " ★" : ""}</span><span>🪙 ${p.coins}</span></div>
-      <div class="boss-hand-pills">มือ: ${handPills || "-"}</div>
-      <div class="boss-hand-pills">ข้างกอง: ${modPills || "-"}</div>
+      <div class="boss-head"><span>${idx === state.leadIndex ? "👑 " : ""}${p.name}${pid === myId ? " ★" : ""}</span><span>🪙 ${p.coins}</span></div>
+      <div class="chip-row">Gambler: ${gChips || "-"}</div>
+      <div class="chip-row">การ์ดรอบนี้: ${sub}</div>
     `;
-    seat.onclick = () => handlers.onSelectPlayer(pid);
     playersEl.appendChild(seat);
   });
 
   document.getElementById("turn-status").textContent =
-    `${isMyTurn ? "🟢 ตาของคุณ" : `ตา: ${state.players[activeId]?.name}`} — เป้าหมายแปะการ์ดข้างกอง: ${state.players[state.selectedPlayerId]?.name || "-"}`;
+    `${isMyTurn ? "🟢 ตาของคุณ" : `ตา: ${state.players[activeId]?.name}`} — มือคุณมี ${(me?.hand || []).map((c) => `[${c.value}]`).join(" ")}`;
 
-  // My hand
+  // Hand buttons (submit side card in fold_submit)
   const handBar = document.getElementById("hand-bar");
   handBar.innerHTML = "";
   (me?.hand || []).forEach((c) => {
-    const b = document.createElement("button");
-    b.type = "button";
-    b.className = "hand-card-btn";
-    b.textContent = `ลงไพ่ ${c.rank} (${c.title})`;
-    b.disabled = !isMyTurn;
-    b.onclick = () => handlers.onPlayHandCard(c.id);
-    handBar.appendChild(b);
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "hand-btn";
+    btn.textContent = `ลงการ์ดข้างกอง [${c.value}]`;
+    btn.disabled = state.phase !== "fold_submit" || !isMyTurn || Boolean(me.submittedCard);
+    btn.onclick = () => handlers.onSubmitSide(c.id);
+    handBar.appendChild(btn);
   });
 
-  const drawBtn = document.getElementById("btn-draw-gambler");
-  drawBtn.disabled = !isMyTurn || state.gamblerDeck.length === 0;
-  drawBtn.onclick = handlers.onDrawGambler;
+  const buyBtn = document.getElementById("btn-buy-gambler");
+  buyBtn.disabled = state.phase !== "buy_or_flip";
+  buyBtn.onclick = () => handlers.onBuyGambler(myId, 1);
 
-  const attachBtn = document.getElementById("btn-attach-side");
-  attachBtn.disabled = !isMyTurn || !state.selectedPlayerId || (state.sideCounts?.[state.selectedSideValue] ?? 0) <= 0;
-  attachBtn.onclick = () => handlers.onAttachSide(state.selectedPlayerId, state.selectedSideValue);
+  const flipBtn = document.getElementById("btn-flip-mode");
+  flipBtn.disabled = state.phase !== "buy_or_flip" || !(me?.gamblers?.length);
+  flipBtn.onclick = () => handlers.onToggleFlip(myId, me.gamblers[0].id);
 
-  const resolveBtn = document.getElementById("btn-resolve");
-  resolveBtn.disabled = state.phase !== "playing" || !isHost;
-  resolveBtn.onclick = handlers.onResolve;
+  const nextBtn = document.getElementById("btn-next-phase");
+  nextBtn.disabled = !isHost || state.phase === "setup_draft" || state.phase === "fold_submit" || state.phase === "gameover";
+  nextBtn.onclick = handlers.onAdvancePhase;
 
   document.getElementById("game-log").innerHTML = state.log.slice(0, 12).map((l) => `<div>• ${l}</div>`).join("");
 
@@ -119,8 +131,8 @@ export function renderGame(state, roomId, myId, isHost, handlers) {
   if (state.phase === "gameover") {
     overlay.classList.remove("hidden");
     const rows = state.playerOrder.map((id) => state.players[id]).sort((a, b) => b.coins - a.coins)
-      .map((p) => `<div>${state.winnerIds.includes(p.id) ? "👑 " : ""}${p.name}: ${p.coins} เหรียญ</div>`).join("");
-    box.innerHTML = `<h3>🏁 สรุปภารกิจปิดคาสิโน</h3>${rows}<button id="btn-reload" class="btn primary">เล่นใหม่</button>`;
+      .map((p) => `<div>${state.winnerIds.includes(p.id) ? "👑 " : ""}${p.name}: ${p.coins} 🪙</div>`).join("");
+    box.innerHTML = `<h3>🏁 จบภารกิจปิดคาสิโน</h3>${rows}<button id="btn-reload" class="btn primary">เล่นใหม่</button>`;
     document.getElementById("btn-reload")?.addEventListener("click", () => location.reload());
   } else {
     overlay.classList.add("hidden");

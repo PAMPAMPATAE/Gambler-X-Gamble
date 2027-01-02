@@ -31,13 +31,31 @@ function scheduleBot() {
   if (!localState || ["gameover", "round_summary"].includes(localState.phase)) return;
 
   if (localState.phase === "fold_submit") {
-    const pendingBotId = localState.playerOrder.find((id) => botIds.has(id) && !localState.players[id]?.submittedCard);
+    const leadId = localState.playerOrder[localState.leadIndex];
+    const leadPlayer = localState.players[leadId];
+
+    // กฎสำคัญ: รอให้หัวหน้ารอบลงการ์ด (เปิดหงาย) ก่อนเสมอ ไม่ให้บอทแซงคิว
+    if (leadPlayer && !leadPlayer.submittedCard) {
+      if (!botIds.has(leadId)) return;
+      botTimer = setTimeout(() => {
+        const bot = localState.players[leadId];
+        localState = submitSideCard(localState, leadId, bot?.hand?.[0]?.id || null);
+        renderLocal();
+      }, 900);
+      return;
+    }
+
+    // หัวหน้าลงแล้ว ให้บอทที่เหลือทยอยหมอบการ์ดตามลำดับจนครบ
+    const pendingBotId = localState.playerOrder.find(
+      (id) => id !== leadId && botIds.has(id) && !localState.players[id]?.submittedCard
+    );
     if (!pendingBotId) return;
+
     botTimer = setTimeout(() => {
       const bot = localState.players[pendingBotId];
       localState = submitSideCard(localState, pendingBotId, bot?.hand?.[0]?.id || null);
       renderLocal();
-    }, 900);
+    }, 850);
     return;
   }
 

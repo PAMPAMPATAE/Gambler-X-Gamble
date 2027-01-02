@@ -1,5 +1,5 @@
 import { SIDE_DECK_VALUES, GAMBLER_ROSTER } from "./constants.js?v=40";
-import { getSideStockCounts } from "./game-engine.js?v=40";
+import { getSideStockCounts } from "./game-engine.js?v=42";
 
 function spawnFlyingCoins(transfers) {
   const layer = document.getElementById("coin-flight-layer");
@@ -151,7 +151,9 @@ export function renderGame(state, roomId, myId, isHost, handlers) {
   playersEl.innerHTML = "";
   state.playerOrder.forEach((pid, idx) => {
     const p = state.players[pid];
-    const isActor = pid === activeId && ["setup_draft", "buy_or_flip", "fold_submit", "lead_adjust"].includes(state.phase);
+    const isActor = state.phase === "fold_submit"
+      ? !p.submittedCard
+      : (pid === activeId && ["setup_draft", "buy_or_flip", "lead_adjust"].includes(state.phase));
     const payout = state.lastPayouts?.[pid] || 0;
     const seat = document.createElement("div");
     seat.className = `boss-seat ${isActor ? "active-actor" : ""} ${payout > 0 ? "payout-receiver" : ""}`;
@@ -169,7 +171,7 @@ export function renderGame(state, roomId, myId, isHost, handlers) {
     seat.innerHTML = `
       <div class="boss-head">
         <span>${idx === state.leadIndex ? "👑 " : ""}${p.name}${pid === myId ? " ★" : ""}</span>
-        <span>${isActor ? `<span class="actor-badge">กำลังลงมือ</span> ` : ""}🪙 ${p.coins}</span>
+        <span>${isActor ? `<span class="actor-badge">รอลง/ลงมือ</span> ` : ""}🪙 ${p.coins}</span>
       </div>
       ${payout > 0 ? `<div class="coin-gain-badge">🪙 +${payout}</div>` : ""}
       <div class="chip-row">Gambler: ${gChips || "-"}</div>
@@ -186,16 +188,28 @@ export function renderGame(state, roomId, myId, isHost, handlers) {
     requestAnimationFrame(() => spawnFlyingCoins(state.lastTransfers || []));
   }
 
-  document.getElementById("turn-status").textContent =
-    `${isMyTurn ? "🟢 ตาของคุณ" : `ตา: ${state.players[activeId]?.name}`} — มือคุณมี ${(me?.hand || []).map((c) => `[${c.value}]`).join(" ")}`;
+  const meSeat = state.players[myId];
+  const leadSubmitted = Boolean(state.players[leadId]?.submittedCard);
+  const canSubmitMine = state.phase === "fold_submit"
+    && Boolean(meSeat)
+    && !meSeat.submittedCard
+    && (myId === leadId || leadSubmitted);
+
+  document.getElementById("turn-status").textContent = state.phase === "fold_submit"
+    ? (meSeat?.submittedCard
+      ? `✅ คุณหมอบการ์ดแล้ว — รอผู้เล่นที่เหลือ`
+      : (!leadSubmitted && myId !== leadId
+        ? `⏳ รอ ${state.players[leadId]?.name} เปิดการ์ดข้างกองก่อน`
+        : `🟢 ถึงคิวคุณหมอบการ์ดข้างกอง! มือคุณมี ${(meSeat?.hand || []).map((c) => `[${c.value}]`).join(" ")}`))
+    : `${isMyTurn ? "🟢 ตาของคุณ" : `ตา: ${state.players[activeId]?.name}`} — มือคุณมี ${(meSeat?.hand || []).map((c) => `[${c.value}]`).join(" ")}`;
 
   const handBar = document.getElementById("hand-bar");
   handBar.innerHTML = "";
-  (me?.hand || []).forEach((c) => {
+  (meSeat?.hand || []).forEach((c) => {
     const btn = document.createElement("button");
     btn.type = "button"; btn.className = "hand-btn";
     btn.textContent = `หมอบการ์ดข้างกอง [${c.value > 0 ? `+${c.value}` : c.value}]`;
-    btn.disabled = state.phase !== "fold_submit" || !isMyTurn || Boolean(me.submittedCard);
+    btn.disabled = !canSubmitMine;
     btn.onclick = () => handlers.onSubmitSide(c.id);
     handBar.appendChild(btn);
   });
@@ -204,8 +218,8 @@ export function renderGame(state, roomId, myId, isHost, handlers) {
   buyBtn.disabled = state.phase !== "buy_or_flip" || !isMyTurn;
   buyBtn.onclick = () => handlers.onBuyGambler(myId, state.selectedGamblerRank ?? 1);
   const flipBtn = document.getElementById("btn-flip-mode");
-  flipBtn.disabled = state.phase !== "buy_or_flip" || !isMyTurn || !(me?.gamblers?.length);
-  flipBtn.onclick = () => handlers.onToggleFlip(myId, me.gamblers[0].id);
+  flipBtn.disabled = state.phase !== "buy_or_flip" || !isMyTurn || !(meSeat?.gamblers?.length);
+  flipBtn.onclick = () => handlers.onToggleFlip(myId, meSeat.gamblers[0].id);
   const passBtn = document.getElementById("btn-pass-turn");
   passBtn.disabled = state.phase !== "buy_or_flip" || !isMyTurn;
   passBtn.onclick = () => handlers.onPassTurn(myId);

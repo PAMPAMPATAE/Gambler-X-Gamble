@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ภารกิจปิดคาสิโน — Gambler × Gamble</title>
-  <link rel="stylesheet" href="css/styles.css?v=37" />
+  <link rel="stylesheet" href="css/styles.css?v=38" />
 </head>
 <body class="theme-dark">
   <header class="topbar">
@@ -24,7 +24,7 @@
       </div>
       <div class="form-row">
         <label for="room-code">รหัสห้อง (เว้นว่างเพื่อสร้างใหม่)</label>
-        <input id="room-code" type="text" placeholder="เช่น GXG37" maxlength="8" style="text-transform:uppercase" />
+        <input id="room-code" type="text" placeholder="เช่น GXG38" maxlength="8" style="text-transform:uppercase" />
       </div>
       <div class="btn-group">
         <button id="btn-create" class="btn primary">สร้างห้อง</button>
@@ -66,7 +66,6 @@
       </div>
 
       <div id="phase-banner" class="phase-banner">กำลังเตรียมโต๊ะ...</div>
-      <div id="payout-flight-layer" class="payout-flight-layer" aria-live="polite"></div>
 
       <section id="draft-panel" class="draft-panel hidden">
         <h3>เลือก Gambler เริ่มต้นคนละ 2 ใบ (ห้ามเลขซ้ำ เช่น ห้าม 1 กับ 1)</h3>
@@ -104,10 +103,14 @@
     </div>
   </main>
 
+  <!-- เลเยอร์เหรียญทองลอยเข้าตัวผู้เล่น -->
+  <div id="coin-flight-layer" class="coin-flight-layer" aria-hidden="true"></div>
+
+  <!-- Modal สรุปผลรอบ / จบเกม -->
   <div id="modal-overlay" class="modal-overlay hidden">
     <div id="modal-content" class="modal-box"></div>
   </div>
 
-  <script type="module" src="js/main.js?v=37"></script>
+  <script type="module" src="js/main.js?v=38"></script>
 </body>
 </html>

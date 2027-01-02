@@ -1,12 +1,13 @@
-import { createRoom, joinRoom, startGameInRoom, pushGameState, subscribeToRoom } from "./network.js?v=33";
+import { createRoom, joinRoom, startGameInRoom, pushGameState, subscribeToRoom } from "./network.js?v=34";
 import {
   createInitialGameState,
-  drawGamblerToHand,
-  playHandCardToTable,
-  attachSideCardToTarget,
-  resolveRound
-} from "./game-engine.js?v=33";
-import { renderLobby, renderGame } from "./ui.js?v=33";
+  draftGamblerCard,
+  submitSideCard,
+  buyGamblerForPlayer,
+  toggleGamblerMode,
+  advancePhase
+} from "./game-engine.js?v=34";
+import { renderLobby, renderGame } from "./ui.js?v=34";
 
 const BOT_NAMES = ["บอท แจ็ก", "บอท ซาร่า", "บอท คีธ", "บอท มายา", "บอท โทนี่"];
 let currentRoomId = null, myPlayerId = null, latestRoom = null, unsubscribeRoom = null;
@@ -24,29 +25,36 @@ function setError(msg) { const el = document.getElementById("lobby-error"); if (
 
 function scheduleBot() {
   clearBotTimer();
-  if (!localState || localState.phase !== "playing") return;
+  if (!localState || localState.phase === "gameover") return;
+
+  if (localState.phase === "reveal_payout") {
+    botTimer = setTimeout(() => { localState = advancePhase(localState); renderLocal(); }, 700);
+    return;
+  }
+
   const activeId = localState.playerOrder[localState.turnIndex];
   if (!botIds.has(activeId)) return;
+
   botTimer = setTimeout(() => {
     const bot = localState.players[activeId];
-    if (bot.hand.length) {
-      localState = playHandCardToTable(localState, activeId, bot.hand[0].id);
-    } else if (localState.gamblerDeck.length) {
-      localState = drawGamblerToHand(localState, activeId);
+    if (localState.phase === "setup_draft") {
+      const picks = localState.draftPicks[activeId] || [];
+      const option = [1, 2, 3].find((r) => !picks.includes(r));
+      if (option) localState = draftGamblerCard(localState, activeId, option);
+    } else if (localState.phase === "fold_submit" && bot.hand.length && !bot.submittedCard) {
+      localState = submitSideCard(localState, activeId, bot.hand[0].id);
     }
     renderLocal();
-  }, 600);
+  }, 550);
 }
 
 function makeHandlers(getter, setter) {
   return {
-    onSelectGambler: (rank) => { const s = getter(); setter({ ...s, selectedGamblerRank: rank }); },
-    onSelectSide: (val) => { const s = getter(); setter({ ...s, selectedSideValue: val }); },
-    onSelectPlayer: (pid) => { const s = getter(); setter({ ...s, selectedPlayerId: pid }); },
-    onDrawGambler: () => { const s = getter(); const pid = s.playerOrder[s.turnIndex]; setter(drawGamblerToHand(s, pid)); },
-    onPlayHandCard: (cardId) => { const s = getter(); const pid = s.playerOrder[s.turnIndex]; setter(playHandCardToTable(s, pid, cardId)); },
-    onAttachSide: (targetId, val) => { const s = getter(); const pid = s.playerOrder[s.turnIndex]; setter(attachSideCardToTarget(s, pid, targetId, val)); },
-    onResolve: () => { const s = getter(); setter(resolveRound(s)); }
+    onDraftGambler: (rank) => { const s = getter(); const pid = s.playerOrder[s.turnIndex]; setter(draftGamblerCard(s, pid, rank)); },
+    onSubmitSide: (cardId) => { const s = getter(); const pid = s.playerOrder[s.turnIndex]; setter(submitSideCard(s, pid, cardId)); },
+    onBuyGambler: (pid, rank) => setter(buyGamblerForPlayer(getter(), pid, rank)),
+    onToggleFlip: (pid, gId) => setter(toggleGamblerMode(getter(), pid, gId)),
+    onAdvancePhase: () => setter(advancePhase(getter()))
   };
 }
 

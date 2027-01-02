@@ -9,8 +9,8 @@ import {
   passBuyTurn,
   continueFromRoundSummary,
   advancePhase
-} from "./game-engine.js?v=40";
-import { renderLobby, renderGame } from "./ui.js?v=40";
+} from "./game-engine.js?v=42";
+import { renderLobby, renderGame } from "./ui.js?v=42";
 
 const BOT_NAMES = ["บอท แจ็ก", "บอท ซาร่า", "บอท คีธ", "บอท มายา", "บอท โทนี่"];
 let currentRoomId = null, myPlayerId = null, latestRoom = null, unsubscribeRoom = null;
@@ -33,8 +33,6 @@ function scheduleBot() {
   if (localState.phase === "fold_submit") {
     const leadId = localState.playerOrder[localState.leadIndex];
     const leadPlayer = localState.players[leadId];
-
-    // กฎสำคัญ: รอให้หัวหน้ารอบลงการ์ด (เปิดหงาย) ก่อนเสมอ ไม่ให้บอทแซงคิว
     if (leadPlayer && !leadPlayer.submittedCard) {
       if (!botIds.has(leadId)) return;
       botTimer = setTimeout(() => {
@@ -44,13 +42,10 @@ function scheduleBot() {
       }, 900);
       return;
     }
-
-    // หัวหน้าลงแล้ว ให้บอทที่เหลือทยอยหมอบการ์ดตามลำดับจนครบ
     const pendingBotId = localState.playerOrder.find(
       (id) => id !== leadId && botIds.has(id) && !localState.players[id]?.submittedCard
     );
     if (!pendingBotId) return;
-
     botTimer = setTimeout(() => {
       const bot = localState.players[pendingBotId];
       localState = submitSideCard(localState, pendingBotId, bot?.hand?.[0]?.id || null);
@@ -78,11 +73,15 @@ function scheduleBot() {
   }, 1150);
 }
 
-function makeHandlers(getter, setter) {
+function makeHandlers(getter, setter, actorIdForSubmit = null) {
   return {
     onSelectGamblerRank: (rank) => setter({ ...getter(), selectedGamblerRank: rank }),
     onDraftGambler: (rank) => { const s = getter(); const pid = s.playerOrder[s.turnIndex]; setter(draftGamblerCard(s, pid, rank)); },
-    onSubmitSide: (cardId) => { const s = getter(); const pid = s.playerOrder[s.turnIndex]; setter(submitSideCard(s, pid, cardId)); },
+    onSubmitSide: (cardId) => {
+      const s = getter();
+      const pid = actorIdForSubmit || s.playerOrder[s.turnIndex];
+      setter(submitSideCard(s, pid, cardId));
+    },
     onLeadAdjust: (pid, delta) => setter(applyLeadAdjustment(getter(), pid, delta)),
     onBuyGambler: (pid, rank) => setter(buyGamblerForPlayer(getter(), pid, rank)),
     onToggleFlip: (pid, gId) => setter(toggleGamblerMode(getter(), pid, gId)),
@@ -93,7 +92,7 @@ function makeHandlers(getter, setter) {
 }
 
 function renderLocal() {
-  renderGame(localState, "LOCAL + AI", "local_1", true, makeHandlers(() => localState, (next) => { localState = next; renderLocal(); }));
+  renderGame(localState, "LOCAL + AI", "local_1", true, makeHandlers(() => localState, (next) => { localState = next; renderLocal(); }, "local_1"));
   scheduleBot();
 }
 
@@ -108,7 +107,8 @@ function attachRoom(roomId, playerId) {
       const isHost = room.hostId === myPlayerId;
       renderGame(room.gameState, roomId, myPlayerId, isHost, makeHandlers(
         () => room.gameState,
-        (next) => pushGameState(roomId, next)
+        (next) => pushGameState(roomId, next),
+        myPlayerId
       ));
     } else renderLobby(room, roomId, myPlayerId);
   }, (e) => setError(e?.message || "เชื่อมต่อห้องไม่สำเร็จ"));

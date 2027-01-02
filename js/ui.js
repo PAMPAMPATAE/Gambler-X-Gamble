@@ -1,21 +1,18 @@
-import { SIDE_DECK_VALUES, GAMBLER_ROSTER } from "./constants.js?v=36";
-import { getSideStockCounts } from "./game-engine.js?v=39";
+import { SIDE_DECK_VALUES, GAMBLER_ROSTER } from "./constants.js?v=40";
+import { getSideStockCounts } from "./game-engine.js?v=40";
 
 function spawnFlyingCoins(transfers) {
   const layer = document.getElementById("coin-flight-layer");
   const bankEl = document.getElementById("bank-indicator");
   const fumbleEl = document.getElementById("fumble-indicator");
   if (!layer || !transfers?.length) return;
-
   const bankRect = bankEl?.getBoundingClientRect();
   const fumbleRect = fumbleEl?.getBoundingClientRect();
-
   transfers.forEach((t, tIdx) => {
     const seatEl = document.querySelector(`.boss-seat[data-pid="${t.to}"]`);
     const toRect = seatEl?.getBoundingClientRect();
     const fromRect = t.from === "fumble" ? fumbleRect : bankRect;
     if (!fromRect || !toRect) return;
-
     const coinCount = Math.min(6, Math.max(1, Number(t.amount) || 1));
     for (let i = 0; i < coinCount; i++) {
       const coin = document.createElement("div");
@@ -65,6 +62,8 @@ export function renderGame(state, roomId, myId, isHost, handlers) {
   const leadId = state.playerOrder[state.leadIndex];
   const isMyTurn = activeId === myId;
   const me = state.players[myId] || state.players[activeId];
+  const extra = state.extraDeckCopies ?? 0;
+  const sideCap = state.sideCopiesPerValue ?? 4;
 
   const phaseLabel = {
     setup_draft: "เซ็ตอัป: เลือก Gambler 1–3 (2 ใบ)",
@@ -79,14 +78,13 @@ export function renderGame(state, roomId, myId, isHost, handlers) {
   document.getElementById("phase-indicator").textContent = phaseLabel;
   document.getElementById("bank-indicator").textContent = `แบงก์: ${state.bank} 🪙 • เป้า: ${state.winCoins} 🪙`;
   document.getElementById("fumble-indicator").textContent = `Fumble Stock: ${state.fumbleStock ?? 0} 🪙`;
+  document.getElementById("deck-bonus-indicator").textContent = `โบนัสกอง: +${extra} ใบ/ชนิด`;
+  document.getElementById("side-stock-title").textContent = `กองข้าง (Side Deck: -1, 0, 1, 2, 3 × ${sideCap} ใบ)`;
 
   const banner = document.getElementById("phase-banner");
   banner.textContent = state.bannerText || phaseLabel;
-  banner.style.animation = "none";
-  void banner.offsetWidth;
-  banner.style.animation = "phaseSlide 0.55s ease";
+  banner.style.animation = "none"; void banner.offsetWidth; banner.style.animation = "phaseSlide 0.55s ease";
 
-  // Lead adjust panel
   const adjustPanel = document.getElementById("lead-adjust-panel");
   if (state.phase === "lead_adjust") {
     adjustPanel.classList.remove("hidden");
@@ -102,11 +100,8 @@ export function renderGame(state, roomId, myId, isHost, handlers) {
     plusBtn.onclick = () => handlers.onLeadAdjust(leadId, 1);
     minusBtn.onclick = () => handlers.onLeadAdjust(leadId, -1);
     skipBtn.onclick = () => handlers.onLeadAdjust(leadId, 0);
-  } else {
-    adjustPanel.classList.add("hidden");
-  }
+  } else adjustPanel.classList.add("hidden");
 
-  // Draft panel
   const draftPanel = document.getElementById("draft-panel");
   if (state.phase === "setup_draft") {
     draftPanel.classList.remove("hidden");
@@ -119,25 +114,23 @@ export function renderGame(state, roomId, myId, isHost, handlers) {
       const info = GAMBLER_ROSTER.find((g) => g.rank === rank);
       const alreadyPicked = myPicks.includes(rank);
       const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = `draft-btn ${alreadyPicked ? "picked" : ""}`;
+      btn.type = "button"; btn.className = `draft-btn ${alreadyPicked ? "picked" : ""}`;
       btn.textContent = `Gambler ${rank} (${info?.title || ""})${alreadyPicked ? " ✓" : ""}`;
       btn.disabled = !isMyTurn || alreadyPicked || myPicks.length >= 2;
       btn.onclick = () => handlers.onDraftGambler(rank);
       choices.appendChild(btn);
     });
-  } else {
-    draftPanel.classList.add("hidden");
-  }
+  } else draftPanel.classList.add("hidden");
 
   const counts = getSideStockCounts(state);
   document.getElementById("side-stock-grid").innerHTML = SIDE_DECK_VALUES.map((v) =>
-    `<div class="side-pill ${v < 0 ? "neg" : "pos"}">${v > 0 ? `+${v}` : v} • เหลือ ${counts[v] ?? 0}</div>`
+    `<div class="side-pill ${v < 0 ? "neg" : "pos"}">${v > 0 ? `+${v}` : v} • เหลือ ${counts[v] ?? 0}/${sideCap}</div>`
   ).join("");
 
   const rosterEl = document.getElementById("gambler-roster-grid");
   rosterEl.innerHTML = "";
   GAMBLER_ROSTER.forEach((g) => {
+    const cap = g.qty + extra;
     const remaining = state.gamblerDeck.filter((c) => c.rank === g.rank).length;
     const card = document.createElement("button");
     card.type = "button";
@@ -148,7 +141,7 @@ export function renderGame(state, roomId, myId, isHost, handlers) {
       <div class="g-title">${g.title}</div>
       <div class="g-stats"><span>ปกติ ${g.normalChips}🪙</span><span>พลิก ${g.instantWinOnFlip ? "WIN!" : `${g.flipChips}🪙`}</span><span>ทุน ${g.cost}🪙</span></div>
       <div class="g-effect">${g.effect}</div>
-      <div class="g-stock">ในกอง: ${remaining}/${g.qty}</div>
+      <div class="g-stock">ในกอง: ${remaining}/${cap}</div>
     `;
     card.onclick = () => handlers.onSelectGamblerRank(g.rank);
     rosterEl.appendChild(card);
@@ -163,19 +156,16 @@ export function renderGame(state, roomId, myId, isHost, handlers) {
     const seat = document.createElement("div");
     seat.className = `boss-seat ${isActor ? "active-actor" : ""} ${payout > 0 ? "payout-receiver" : ""}`;
     seat.dataset.pid = pid;
-
     const gChips = p.gamblers.map((g) =>
       `<button type="button" class="gambler-chip ${g.flipped ? "flipped" : ""}" style="background:${g.bg}" title="${g.effect}">` +
       `G${g.rank} ${g.title} • ${g.flipped ? (g.instantWinOnFlip ? "WIN!" : `พลิก ${g.flipChips}🪙`) : `ปกติ ${g.normalChips}🪙`}</button>`
     ).join("");
-
     const flipCls = state.simultaneousFlipActive ? "simultaneous-flip" : "";
     const sub = p.submittedCard
       ? `<span class="side-card-chip ${p.submittedCard.revealed ? `revealed ${flipCls}` : "face-down"}">${
           p.submittedCard.revealed ? `เปิด ${p.submittedCard.card.value > 0 ? `+${p.submittedCard.card.value}` : p.submittedCard.card.value}` : "คว่ำอยู่"
         }</span>`
       : `<span class="side-card-chip">ยังไม่ลง</span>`;
-
     seat.innerHTML = `
       <div class="boss-head">
         <span>${idx === state.leadIndex ? "👑 " : ""}${p.name}${pid === myId ? " ★" : ""}</span>
@@ -185,7 +175,6 @@ export function renderGame(state, roomId, myId, isHost, handlers) {
       <div class="chip-row">Gambler: ${gChips || "-"}</div>
       <div class="chip-row">การ์ดรอบนี้: ${sub}</div>
     `;
-
     seat.querySelectorAll(".gambler-chip").forEach((chipEl, gIdx) => {
       chipEl.onclick = () => handlers.onToggleFlip(pid, p.gamblers[gIdx].id);
     });
@@ -204,8 +193,7 @@ export function renderGame(state, roomId, myId, isHost, handlers) {
   handBar.innerHTML = "";
   (me?.hand || []).forEach((c) => {
     const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "hand-btn";
+    btn.type = "button"; btn.className = "hand-btn";
     btn.textContent = `หมอบการ์ดข้างกอง [${c.value > 0 ? `+${c.value}` : c.value}]`;
     btn.disabled = state.phase !== "fold_submit" || !isMyTurn || Boolean(me.submittedCard);
     btn.onclick = () => handlers.onSubmitSide(c.id);
@@ -215,22 +203,18 @@ export function renderGame(state, roomId, myId, isHost, handlers) {
   const buyBtn = document.getElementById("btn-buy-gambler");
   buyBtn.disabled = state.phase !== "buy_or_flip" || !isMyTurn;
   buyBtn.onclick = () => handlers.onBuyGambler(myId, state.selectedGamblerRank ?? 1);
-
   const flipBtn = document.getElementById("btn-flip-mode");
   flipBtn.disabled = state.phase !== "buy_or_flip" || !isMyTurn || !(me?.gamblers?.length);
   flipBtn.onclick = () => handlers.onToggleFlip(myId, me.gamblers[0].id);
-
   const passBtn = document.getElementById("btn-pass-turn");
   passBtn.disabled = state.phase !== "buy_or_flip" || !isMyTurn;
   passBtn.onclick = () => handlers.onPassTurn(myId);
-
   const nextBtn = document.getElementById("btn-next-phase");
   nextBtn.disabled = !isHost || state.phase !== "buy_or_flip";
   nextBtn.onclick = handlers.onAdvancePhase;
 
   document.getElementById("game-log").innerHTML = state.log.slice(0, 14).map((l) => `<div>• ${l}</div>`).join("");
 
-  // Bottom-right summary panel (replaces blocking modal during rounds)
   const summaryBody = document.getElementById("round-summary-body");
   if (state.phase === "round_summary" && state.roundSummary) {
     const s = state.roundSummary;
@@ -245,18 +229,11 @@ export function renderGame(state, roomId, myId, isHost, handlers) {
           </div>
         `).join("")}
       </div>
-      ${
-        isHost
-          ? `<button id="btn-continue-round" class="btn primary">ไปเฟสซื้อ/พลิกรอบถัดไป</button>`
-          : `<div class="turn-status">รอเจ้ามือกดไปเฟสซื้อ/พลิกรอบถัดไป...</div>`
-      }
+      ${isHost ? `<button id="btn-continue-round" class="btn primary">ไปเฟสซื้อ/พลิกรอบถัดไป</button>` : `<div class="turn-status">รอเจ้ามือกดไปเฟสซื้อ/พลิกรอบถัดไป...</div>`}
     `;
     document.getElementById("btn-continue-round")?.addEventListener("click", handlers.onContinueRound);
-  } else {
-    summaryBody.innerHTML = `<div class="summary-empty">รอจบรอบเพื่อแสดงผลรวมและการจ่ายชิป</div>`;
-  }
+  } else summaryBody.innerHTML = `<div class="summary-empty">รอจบรอบเพื่อแสดงผลรวมและการจ่ายชิป</div>`;
 
-  // Modal stays strictly for Game Over
   const overlay = document.getElementById("modal-overlay");
   const box = document.getElementById("modal-content");
   if (state.phase === "gameover") {
@@ -265,7 +242,5 @@ export function renderGame(state, roomId, myId, isHost, handlers) {
       .map((p) => `<div class="summary-row ${state.winnerIds.includes(p.id) ? "win" : ""}"><span>${state.winnerIds.includes(p.id) ? "👑 " : ""}${p.name}</span><span>🪙 ${p.coins}</span></div>`).join("");
     box.innerHTML = `<h3>🏁 จบภารกิจปิดคาสิโน</h3>${rows}<button id="btn-reload" class="btn primary">เล่นใหม่</button>`;
     document.getElementById("btn-reload")?.addEventListener("click", () => location.reload());
-  } else {
-    overlay.classList.add("hidden");
-  }
+  } else overlay.classList.add("hidden");
 }

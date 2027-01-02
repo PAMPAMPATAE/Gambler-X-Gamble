@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ภารกิจปิดคาสิโน — Gambler × Gamble</title>
-  <link rel="stylesheet" href="css/styles.css?v=39" />
+  <link rel="stylesheet" href="css/styles.css?v=40" />
 </head>
 <body class="theme-dark">
   <header class="topbar">
@@ -24,7 +24,7 @@
       </div>
       <div class="form-row">
         <label for="room-code">รหัสห้อง (เว้นว่างเพื่อสร้างใหม่)</label>
-        <input id="room-code" type="text" placeholder="เช่น GXG39" maxlength="8" style="text-transform:uppercase" />
+        <input id="room-code" type="text" placeholder="เช่น GXG40" maxlength="8" style="text-transform:uppercase" />
       </div>
       <div class="btn-group">
         <button id="btn-create" class="btn primary">สร้างห้อง</button>
@@ -36,8 +36,8 @@
           <option value="2">2 คน (คุณ + บอท 1)</option>
           <option value="3">3 คน (คุณ + บอท 2)</option>
           <option value="4" selected>4 คน (คุณ + บอท 3)</option>
-          <option value="5">5 คน (คุณ + บอท 4)</option>
-          <option value="6">6 คน (คุณ + บอท 5)</option>
+          <option value="5">5 คน (คุณ + บอท 4 — เพิ่มการ์ดอย่างละ +1)</option>
+          <option value="6">6 คน (คุณ + บอท 5 — เพิ่มการ์ดอย่างละ +2)</option>
         </select>
       </div>
       <div class="btn-group">
@@ -63,11 +63,11 @@
         <span id="phase-indicator" class="pill-phase">เซ็ตอัป</span>
         <span id="bank-indicator" class="pill-pot">แบงก์: 120 🪙</span>
         <span id="fumble-indicator" class="pill-fumble">Fumble Stock: 0 🪙</span>
+        <span id="deck-bonus-indicator" class="pill-gold">โบนัสกอง: +0</span>
       </div>
 
       <div id="phase-banner" class="phase-banner">กำลังเตรียมโต๊ะ...</div>
 
-      <!-- เฟสหัวหน้ารอบใช้ 1 ชิป ปรับ +1 หรือ -1 หลังคว่ำการ์ดครบ -->
       <section id="lead-adjust-panel" class="lead-adjust-panel hidden">
         <h3>👑 หัวหน้ารอบตัดสินใจ: ใช้ 1 🪙 ปรับแต้มรวม/เป้าหมายรอบนี้ไหม?</h3>
         <div id="lead-adjust-status" class="turn-status"></div>
@@ -85,7 +85,7 @@
       </section>
 
       <section class="side-panel">
-        <h3>กองข้าง (Side Deck: -1, 0, 1, 2, 3 × 4 ใบ)</h3>
+        <h3 id="side-stock-title">กองข้าง (Side Deck: -1, 0, 1, 2, 3)</h3>
         <div id="side-stock-grid" class="side-stock-grid"></div>
       </section>
 
@@ -107,7 +107,6 @@
         </div>
       </section>
 
-      <!-- แถวล่าง 2 คอลัมน์: ซ้าย Log / ขวา สรุปผลรวมรอบนี้ (ไม่บังการ์ดผู้เล่น) -->
       <section class="bottom-panels">
         <div class="log-panel">
           <h4>บันทึกการเล่น</h4>
@@ -127,6 +126,6 @@
     <div id="modal-content" class="modal-box"></div>
   </div>
 
-  <script type="module" src="js/main.js?v=39"></script>
+  <script type="module" src="js/main.js?v=40"></script>
 </body>
 </html>

@@ -1,5 +1,5 @@
 import { SIDE_DECK_VALUES, GAMBLER_ROSTER } from "./constants.js?v=36";
-import { getSideStockCounts } from "./game-engine.js?v=38";
+import { getSideStockCounts } from "./game-engine.js?v=39";
 
 function spawnFlyingCoins(transfers) {
   const layer = document.getElementById("coin-flight-layer");
@@ -62,6 +62,7 @@ export function renderGame(state, roomId, myId, isHost, handlers) {
   badge.classList.remove("hidden");
 
   const activeId = state.playerOrder[state.turnIndex];
+  const leadId = state.playerOrder[state.leadIndex];
   const isMyTurn = activeId === myId;
   const me = state.players[myId] || state.players[activeId];
 
@@ -69,7 +70,8 @@ export function renderGame(state, roomId, myId, isHost, handlers) {
     setup_draft: "เซ็ตอัป: เลือก Gambler 1–3 (2 ใบ)",
     buy_or_flip: "เฟสซื้อ/พลิก (1 ใบ/เทิร์น)",
     fold_submit: "เฟสหมอบการ์ดข้างกอง",
-    round_summary: "สรุปผลรอบ (รอปุ่มเริ่มรอบใหม่)",
+    lead_adjust: "หัวหน้ารอบปรับ +1 / -1 (1 🪙)",
+    round_summary: "สรุปผลรอบ (ดูด้านล่างข้าง Log)",
     gameover: "จบเกม"
   }[state.phase] || state.phase;
 
@@ -84,6 +86,27 @@ export function renderGame(state, roomId, myId, isHost, handlers) {
   void banner.offsetWidth;
   banner.style.animation = "phaseSlide 0.55s ease";
 
+  // Lead adjust panel
+  const adjustPanel = document.getElementById("lead-adjust-panel");
+  if (state.phase === "lead_adjust") {
+    adjustPanel.classList.remove("hidden");
+    const isLead = myId === leadId;
+    document.getElementById("lead-adjust-status").textContent =
+      `ตาของหัวหน้ารอบ: ${state.players[leadId]?.name} (ชิปคุณ: ${me?.coins ?? 0} 🪙)`;
+    const plusBtn = document.getElementById("btn-adjust-plus");
+    const minusBtn = document.getElementById("btn-adjust-minus");
+    const skipBtn = document.getElementById("btn-adjust-skip");
+    plusBtn.disabled = !isLead || (me?.coins ?? 0) < 1;
+    minusBtn.disabled = !isLead || (me?.coins ?? 0) < 1;
+    skipBtn.disabled = !isLead;
+    plusBtn.onclick = () => handlers.onLeadAdjust(leadId, 1);
+    minusBtn.onclick = () => handlers.onLeadAdjust(leadId, -1);
+    skipBtn.onclick = () => handlers.onLeadAdjust(leadId, 0);
+  } else {
+    adjustPanel.classList.add("hidden");
+  }
+
+  // Draft panel
   const draftPanel = document.getElementById("draft-panel");
   if (state.phase === "setup_draft") {
     draftPanel.classList.remove("hidden");
@@ -135,7 +158,7 @@ export function renderGame(state, roomId, myId, isHost, handlers) {
   playersEl.innerHTML = "";
   state.playerOrder.forEach((pid, idx) => {
     const p = state.players[pid];
-    const isActor = pid === activeId && (state.phase === "setup_draft" || state.phase === "buy_or_flip" || state.phase === "fold_submit");
+    const isActor = pid === activeId && ["setup_draft", "buy_or_flip", "fold_submit", "lead_adjust"].includes(state.phase);
     const payout = state.lastPayouts?.[pid] || 0;
     const seat = document.createElement("div");
     seat.className = `boss-seat ${isActor ? "active-actor" : ""} ${payout > 0 ? "payout-receiver" : ""}`;
@@ -202,25 +225,23 @@ export function renderGame(state, roomId, myId, isHost, handlers) {
   passBtn.onclick = () => handlers.onPassTurn(myId);
 
   const nextBtn = document.getElementById("btn-next-phase");
-  nextBtn.disabled = !isHost || state.phase === "setup_draft" || state.phase === "fold_submit" || state.phase === "gameover";
+  nextBtn.disabled = !isHost || state.phase !== "buy_or_flip";
   nextBtn.onclick = handlers.onAdvancePhase;
 
-  document.getElementById("game-log").innerHTML = state.log.slice(0, 12).map((l) => `<div>• ${l}</div>`).join("");
+  document.getElementById("game-log").innerHTML = state.log.slice(0, 14).map((l) => `<div>• ${l}</div>`).join("");
 
-  const overlay = document.getElementById("modal-overlay");
-  const box = document.getElementById("modal-content");
-
+  // Bottom-right summary panel (replaces blocking modal during rounds)
+  const summaryBody = document.getElementById("round-summary-body");
   if (state.phase === "round_summary" && state.roundSummary) {
-    overlay.classList.remove("hidden");
     const s = state.roundSummary;
-    box.innerHTML = `
-      <h3>📊 สรุปผลรวมรอบที่ ${s.round}</h3>
-      <div class="summary-note">${s.note}</div>
+    const adjText = s.adjustment ? ` (หัวหน้าปรับ ${s.adjustment > 0 ? `+${s.adjustment}` : s.adjustment})` : "";
+    summaryBody.innerHTML = `
+      <div class="summary-note">รอบที่ ${s.round}${adjText}: ${s.note}</div>
       <div class="summary-table">
         ${s.rows.map((r) => `
           <div class="summary-row ${r.payout > 0 ? "win" : ""}">
-            <span>${r.isWinner ? "🏆 " : ""}${r.name} (Gambler ${r.gamblerPower} + ข้างกอง ${r.sideValue})</span>
-            <span>รวม ${r.total} • ${r.payout > 0 ? `🪙 +${r.payout}` : "0"}</span>
+            <span>${r.isWinner ? "🏆 " : ""}${r.name} (G:${r.gamblerPower} + ข้างกอง:${r.sideValue})</span>
+            <span>รวม ${r.adjustedTotal} • ${r.payout > 0 ? `🪙 +${r.payout}` : "0"}</span>
           </div>
         `).join("")}
       </div>
@@ -231,7 +252,14 @@ export function renderGame(state, roomId, myId, isHost, handlers) {
       }
     `;
     document.getElementById("btn-continue-round")?.addEventListener("click", handlers.onContinueRound);
-  } else if (state.phase === "gameover") {
+  } else {
+    summaryBody.innerHTML = `<div class="summary-empty">รอจบรอบเพื่อแสดงผลรวมและการจ่ายชิป</div>`;
+  }
+
+  // Modal stays strictly for Game Over
+  const overlay = document.getElementById("modal-overlay");
+  const box = document.getElementById("modal-content");
+  if (state.phase === "gameover") {
     overlay.classList.remove("hidden");
     const rows = state.playerOrder.map((id) => state.players[id]).sort((a, b) => b.coins - a.coins)
       .map((p) => `<div class="summary-row ${state.winnerIds.includes(p.id) ? "win" : ""}"><span>${state.winnerIds.includes(p.id) ? "👑 " : ""}${p.name}</span><span>🪙 ${p.coins}</span></div>`).join("");

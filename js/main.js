@@ -3,13 +3,14 @@ import {
   createInitialGameState,
   draftGamblerCard,
   submitSideCard,
+  applyLeadAdjustment,
   buyGamblerForPlayer,
   toggleGamblerMode,
   passBuyTurn,
   continueFromRoundSummary,
   advancePhase
-} from "./game-engine.js?v=38";
-import { renderLobby, renderGame } from "./ui.js?v=38";
+} from "./game-engine.js?v=39";
+import { renderLobby, renderGame } from "./ui.js?v=39";
 
 const BOT_NAMES = ["บอท แจ็ก", "บอท ซาร่า", "บอท คีธ", "บอท มายา", "บอท โทนี่"];
 let currentRoomId = null, myPlayerId = null, latestRoom = null, unsubscribeRoom = null;
@@ -27,9 +28,10 @@ function setError(msg) { const el = document.getElementById("lobby-error"); if (
 
 function scheduleBot() {
   clearBotTimer();
-  if (!localState || localState.phase === "gameover" || localState.phase === "round_summary") return;
+  if (!localState || ["gameover", "round_summary"].includes(localState.phase)) return;
   const activeId = localState.playerOrder[localState.turnIndex];
   if (!botIds.has(activeId)) return;
+
   botTimer = setTimeout(() => {
     const bot = localState.players[activeId];
     if (localState.phase === "setup_draft") {
@@ -38,6 +40,8 @@ function scheduleBot() {
       if (option) localState = draftGamblerCard(localState, activeId, option);
     } else if (localState.phase === "fold_submit" && bot.hand.length && !bot.submittedCard) {
       localState = submitSideCard(localState, activeId, bot.hand[0].id);
+    } else if (localState.phase === "lead_adjust") {
+      localState = applyLeadAdjustment(localState, activeId, 0);
     } else if (localState.phase === "buy_or_flip") {
       const affordable = bot.coins >= 1 ? buyGamblerForPlayer(localState, activeId, 1) : null;
       localState = (affordable && affordable !== localState) ? affordable : passBuyTurn(localState, activeId);
@@ -51,6 +55,7 @@ function makeHandlers(getter, setter) {
     onSelectGamblerRank: (rank) => setter({ ...getter(), selectedGamblerRank: rank }),
     onDraftGambler: (rank) => { const s = getter(); const pid = s.playerOrder[s.turnIndex]; setter(draftGamblerCard(s, pid, rank)); },
     onSubmitSide: (cardId) => { const s = getter(); const pid = s.playerOrder[s.turnIndex]; setter(submitSideCard(s, pid, cardId)); },
+    onLeadAdjust: (pid, delta) => setter(applyLeadAdjustment(getter(), pid, delta)),
     onBuyGambler: (pid, rank) => setter(buyGamblerForPlayer(getter(), pid, rank)),
     onToggleFlip: (pid, gId) => setter(toggleGamblerMode(getter(), pid, gId)),
     onPassTurn: (pid) => setter(passBuyTurn(getter(), pid)),

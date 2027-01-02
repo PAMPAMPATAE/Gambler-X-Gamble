@@ -1,5 +1,5 @@
 import { SIDE_DECK_VALUES, GAMBLER_ROSTER } from "./constants.js?v=36";
-import { getSideStockCounts } from "./game-engine.js?v=36";
+import { getSideStockCounts } from "./game-engine.js?v=37";
 
 export function renderLobby(room, roomId, myId) {
   document.getElementById("lobby-view").classList.remove("hidden");
@@ -33,21 +33,28 @@ export function renderGame(state, roomId, myId, isHost, handlers) {
 
   const phaseLabel = {
     setup_draft: "เซ็ตอัป: เลือก Gambler 1–3 (2 ใบ)",
-    buy_or_flip: "เฟส 1: ซื้อ / สลับโหมด Gambler",
-    fold_submit: "เฟส 2: หมอบการ์ดข้างกอง",
-    reveal_payout: "เฟส 3–4: เปิดผลและจ่ายเงิน",
+    buy_or_flip: "เฟสซื้อ/พลิก (1 ใบ/เทิร์น)",
+    fold_submit: "เฟสหมอบการ์ดข้างกอง",
+    reveal_payout: "เปิดผลและจ่ายชิป",
     gameover: "จบเกม"
   }[state.phase] || state.phase;
 
   document.getElementById("round-indicator").textContent = `รอบที่ ${state.round}`;
   document.getElementById("phase-indicator").textContent = phaseLabel;
   document.getElementById("bank-indicator").textContent = `แบงก์: ${state.bank} 🪙 • เป้า: ${state.winCoins} 🪙`;
+  document.getElementById("fumble-indicator").textContent = `Fumble Stock: ${state.fumbleStock ?? 0} 🪙`;
 
   const banner = document.getElementById("phase-banner");
   banner.textContent = state.bannerText || phaseLabel;
   banner.style.animation = "none";
   void banner.offsetWidth;
   banner.style.animation = "phaseSlide 0.55s ease";
+
+  const flightLayer = document.getElementById("payout-flight-layer");
+  const transfers = state.lastTransfers || [];
+  flightLayer.innerHTML = transfers.map((t) =>
+    `<div class="chip-transfer-tag">${t.from} ➜ ${t.to}: +${t.amount} 🪙</div>`
+  ).join("");
 
   const draftPanel = document.getElementById("draft-panel");
   if (state.phase === "setup_draft") {
@@ -100,23 +107,29 @@ export function renderGame(state, roomId, myId, isHost, handlers) {
   playersEl.innerHTML = "";
   state.playerOrder.forEach((pid, idx) => {
     const p = state.players[pid];
-    const isWinner = (state.lastRoundWinners || []).includes(pid);
+    const isActor = pid === activeId && state.phase !== "gameover";
+    const payout = state.lastPayouts?.[pid] || 0;
     const seat = document.createElement("div");
-    seat.className = `boss-seat ${pid === activeId && state.phase !== "gameover" ? "active-turn" : ""} ${isWinner ? "winner-glow" : ""}`;
+    seat.className = `boss-seat ${isActor ? "active-actor" : ""} ${payout > 0 ? "payout-receiver" : ""}`;
 
     const gChips = p.gamblers.map((g) =>
       `<button type="button" class="gambler-chip ${g.flipped ? "flipped" : ""}" style="background:${g.bg}" title="${g.effect}">` +
       `G${g.rank} ${g.title} • ${g.flipped ? (g.instantWinOnFlip ? "WIN!" : `พลิก ${g.flipChips}🪙`) : `ปกติ ${g.normalChips}🪙`}</button>`
     ).join("");
 
+    const flipCls = state.simultaneousFlipActive ? "simultaneous-flip" : "";
     const sub = p.submittedCard
-      ? `<span class="side-card-chip ${p.submittedCard.revealed ? "revealed" : "face-down"}">${
+      ? `<span class="side-card-chip ${p.submittedCard.revealed ? `revealed ${flipCls}` : "face-down"}">${
           p.submittedCard.revealed ? `เปิด ${p.submittedCard.card.value > 0 ? `+${p.submittedCard.card.value}` : p.submittedCard.card.value}` : "คว่ำอยู่"
         }</span>`
       : `<span class="side-card-chip">ยังไม่ลง</span>`;
 
     seat.innerHTML = `
-      <div class="boss-head"><span>${idx === state.leadIndex ? "👑 " : ""}${p.name}${pid === myId ? " ★" : ""}</span><span>🪙 ${p.coins}</span></div>
+      <div class="boss-head">
+        <span>${idx === state.leadIndex ? "👑 " : ""}${p.name}${pid === myId ? " ★" : ""}</span>
+        <span>${isActor ? `<span class="actor-badge">กำลังลงมือ</span> ` : ""}🪙 ${p.coins}</span>
+      </div>
+      ${payout > 0 ? `<div class="payout-delta">🏦 ➜ +${payout} 🪙</div>` : ""}
       <div class="chip-row">Gambler: ${gChips || "-"}</div>
       <div class="chip-row">การ์ดรอบนี้: ${sub}</div>
     `;
@@ -143,12 +156,16 @@ export function renderGame(state, roomId, myId, isHost, handlers) {
   });
 
   const buyBtn = document.getElementById("btn-buy-gambler");
-  buyBtn.disabled = state.phase !== "buy_or_flip";
+  buyBtn.disabled = state.phase !== "buy_or_flip" || !isMyTurn;
   buyBtn.onclick = () => handlers.onBuyGambler(myId, state.selectedGamblerRank ?? 1);
 
   const flipBtn = document.getElementById("btn-flip-mode");
-  flipBtn.disabled = state.phase !== "buy_or_flip" || !(me?.gamblers?.length);
+  flipBtn.disabled = state.phase !== "buy_or_flip" || !isMyTurn || !(me?.gamblers?.length);
   flipBtn.onclick = () => handlers.onToggleFlip(myId, me.gamblers[0].id);
+
+  const passBtn = document.getElementById("btn-pass-turn");
+  passBtn.disabled = state.phase !== "buy_or_flip" || !isMyTurn;
+  passBtn.onclick = () => handlers.onPassTurn(myId);
 
   const nextBtn = document.getElementById("btn-next-phase");
   nextBtn.disabled = !isHost || state.phase === "setup_draft" || state.phase === "fold_submit" || state.phase === "gameover";

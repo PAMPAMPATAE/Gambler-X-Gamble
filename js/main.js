@@ -9,8 +9,8 @@ import {
   passBuyTurn,
   continueFromRoundSummary,
   advancePhase
-} from "./game-engine.js?v=39";
-import { renderLobby, renderGame } from "./ui.js?v=39";
+} from "./game-engine.js?v=40";
+import { renderLobby, renderGame } from "./ui.js?v=40";
 
 const BOT_NAMES = ["บอท แจ็ก", "บอท ซาร่า", "บอท คีธ", "บอท มายา", "บอท โทนี่"];
 let currentRoomId = null, myPlayerId = null, latestRoom = null, unsubscribeRoom = null;
@@ -29,6 +29,18 @@ function setError(msg) { const el = document.getElementById("lobby-error"); if (
 function scheduleBot() {
   clearBotTimer();
   if (!localState || ["gameover", "round_summary"].includes(localState.phase)) return;
+
+  if (localState.phase === "fold_submit") {
+    const pendingBotId = localState.playerOrder.find((id) => botIds.has(id) && !localState.players[id]?.submittedCard);
+    if (!pendingBotId) return;
+    botTimer = setTimeout(() => {
+      const bot = localState.players[pendingBotId];
+      localState = submitSideCard(localState, pendingBotId, bot?.hand?.[0]?.id || null);
+      renderLocal();
+    }, 900);
+    return;
+  }
+
   const activeId = localState.playerOrder[localState.turnIndex];
   if (!botIds.has(activeId)) return;
 
@@ -38,8 +50,6 @@ function scheduleBot() {
       const picks = localState.draftPicks[activeId] || [];
       const option = [1, 2, 3].find((r) => !picks.includes(r));
       if (option) localState = draftGamblerCard(localState, activeId, option);
-    } else if (localState.phase === "fold_submit" && bot.hand.length && !bot.submittedCard) {
-      localState = submitSideCard(localState, activeId, bot.hand[0].id);
     } else if (localState.phase === "lead_adjust") {
       localState = applyLeadAdjustment(localState, activeId, 0);
     } else if (localState.phase === "buy_or_flip") {
@@ -47,7 +57,7 @@ function scheduleBot() {
       localState = (affordable && affordable !== localState) ? affordable : passBuyTurn(localState, activeId);
     }
     renderLocal();
-  }, 1350);
+  }, 1150);
 }
 
 function makeHandlers(getter, setter) {

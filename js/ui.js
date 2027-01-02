@@ -1,5 +1,5 @@
 import { SIDE_DECK_VALUES, GAMBLER_ROSTER } from "./constants.js?v=40";
-import { getSideStockCounts } from "./game-engine.js?v=42";
+import { getSideStockCounts } from "./game-engine.js?v=44";
 
 function spawnFlyingCoins(transfers) {
   const layer = document.getElementById("coin-flight-layer");
@@ -61,7 +61,7 @@ export function renderGame(state, roomId, myId, isHost, handlers) {
   const activeId = state.playerOrder[state.turnIndex];
   const leadId = state.playerOrder[state.leadIndex];
   const isMyTurn = activeId === myId;
-  const me = state.players[myId] || state.players[activeId];
+  const meSeat = state.players?.[myId] || state.players?.[activeId];
   const extra = state.extraDeckCopies ?? 0;
   const sideCap = state.sideCopiesPerValue ?? 4;
 
@@ -90,12 +90,12 @@ export function renderGame(state, roomId, myId, isHost, handlers) {
     adjustPanel.classList.remove("hidden");
     const isLead = myId === leadId;
     document.getElementById("lead-adjust-status").textContent =
-      `ตาของหัวหน้ารอบ: ${state.players[leadId]?.name} (ชิปคุณ: ${me?.coins ?? 0} 🪙)`;
+      `ตาของหัวหน้ารอบ: ${state.players[leadId]?.name} (ชิปคุณ: ${meSeat?.coins ?? 0} 🪙)`;
     const plusBtn = document.getElementById("btn-adjust-plus");
     const minusBtn = document.getElementById("btn-adjust-minus");
     const skipBtn = document.getElementById("btn-adjust-skip");
-    plusBtn.disabled = !isLead || (me?.coins ?? 0) < 1;
-    minusBtn.disabled = !isLead || (me?.coins ?? 0) < 1;
+    plusBtn.disabled = !isLead || (meSeat?.coins ?? 0) < 1;
+    minusBtn.disabled = !isLead || (meSeat?.coins ?? 0) < 1;
     skipBtn.disabled = !isLead;
     plusBtn.onclick = () => handlers.onLeadAdjust(leadId, 1);
     minusBtn.onclick = () => handlers.onLeadAdjust(leadId, -1);
@@ -151,6 +151,7 @@ export function renderGame(state, roomId, myId, isHost, handlers) {
   playersEl.innerHTML = "";
   state.playerOrder.forEach((pid, idx) => {
     const p = state.players[pid];
+    if (!p) return;
     const isActor = state.phase === "fold_submit"
       ? !p.submittedCard
       : (pid === activeId && ["setup_draft", "buy_or_flip", "lead_adjust"].includes(state.phase));
@@ -158,7 +159,7 @@ export function renderGame(state, roomId, myId, isHost, handlers) {
     const seat = document.createElement("div");
     seat.className = `boss-seat ${isActor ? "active-actor" : ""} ${payout > 0 ? "payout-receiver" : ""}`;
     seat.dataset.pid = pid;
-    const gChips = p.gamblers.map((g) =>
+    const gChips = (p.gamblers || []).map((g) =>
       `<button type="button" class="gambler-chip ${g.flipped ? "flipped" : ""}" style="background:${g.bg}" title="${g.effect}">` +
       `G${g.rank} ${g.title} • ${g.flipped ? (g.instantWinOnFlip ? "WIN!" : `พลิก ${g.flipChips}🪙`) : `ปกติ ${g.normalChips}🪙`}</button>`
     ).join("");
@@ -188,24 +189,18 @@ export function renderGame(state, roomId, myId, isHost, handlers) {
     requestAnimationFrame(() => spawnFlyingCoins(state.lastTransfers || []));
   }
 
-  const meSeat = state.players[myId];
-  const leadSubmitted = Boolean(state.players[leadId]?.submittedCard);
-  const canSubmitMine = state.phase === "fold_submit"
-    && Boolean(meSeat)
-    && !meSeat.submittedCard
-    && (myId === leadId || leadSubmitted);
+  const mySeat = state.players?.[myId];
+  const canSubmitMine = state.phase === "fold_submit" && Boolean(mySeat) && !mySeat.submittedCard;
 
   document.getElementById("turn-status").textContent = state.phase === "fold_submit"
-    ? (meSeat?.submittedCard
-      ? `✅ คุณหมอบการ์ดแล้ว — รอผู้เล่นที่เหลือ`
-      : (!leadSubmitted && myId !== leadId
-        ? `⏳ รอ ${state.players[leadId]?.name} เปิดการ์ดข้างกองก่อน`
-        : `🟢 ถึงคิวคุณหมอบการ์ดข้างกอง! มือคุณมี ${(meSeat?.hand || []).map((c) => `[${c.value}]`).join(" ")}`))
+    ? (mySeat?.submittedCard
+      ? `✅ คุณลงการ์ดแล้ว — รอเพื่อนที่เหลือ`
+      : `🟢 กดหมอบการ์ดข้างกองได้เลย! มือคุณมี ${(mySeat?.hand || []).map((c) => `[${c.value}]`).join(" ")}`)
     : `${isMyTurn ? "🟢 ตาของคุณ" : `ตา: ${state.players[activeId]?.name}`} — มือคุณมี ${(meSeat?.hand || []).map((c) => `[${c.value}]`).join(" ")}`;
 
   const handBar = document.getElementById("hand-bar");
   handBar.innerHTML = "";
-  (meSeat?.hand || []).forEach((c) => {
+  (mySeat?.hand || []).forEach((c) => {
     const btn = document.createElement("button");
     btn.type = "button"; btn.className = "hand-btn";
     btn.textContent = `หมอบการ์ดข้างกอง [${c.value > 0 ? `+${c.value}` : c.value}]`;
@@ -218,8 +213,8 @@ export function renderGame(state, roomId, myId, isHost, handlers) {
   buyBtn.disabled = state.phase !== "buy_or_flip" || !isMyTurn;
   buyBtn.onclick = () => handlers.onBuyGambler(myId, state.selectedGamblerRank ?? 1);
   const flipBtn = document.getElementById("btn-flip-mode");
-  flipBtn.disabled = state.phase !== "buy_or_flip" || !isMyTurn || !(meSeat?.gamblers?.length);
-  flipBtn.onclick = () => handlers.onToggleFlip(myId, meSeat.gamblers[0].id);
+  flipBtn.disabled = state.phase !== "buy_or_flip" || !isMyTurn || !(mySeat?.gamblers?.length);
+  flipBtn.onclick = () => handlers.onToggleFlip(myId, mySeat.gamblers[0].id);
   const passBtn = document.getElementById("btn-pass-turn");
   passBtn.disabled = state.phase !== "buy_or_flip" || !isMyTurn;
   passBtn.onclick = () => handlers.onPassTurn(myId);
@@ -227,7 +222,7 @@ export function renderGame(state, roomId, myId, isHost, handlers) {
   nextBtn.disabled = !isHost || state.phase !== "buy_or_flip";
   nextBtn.onclick = handlers.onAdvancePhase;
 
-  document.getElementById("game-log").innerHTML = state.log.slice(0, 14).map((l) => `<div>• ${l}</div>`).join("");
+  document.getElementById("game-log").innerHTML = (state.log || []).slice(0, 14).map((l) => `<div>• ${l}</div>`).join("");
 
   const summaryBody = document.getElementById("round-summary-body");
   if (state.phase === "round_summary" && state.roundSummary) {
@@ -238,8 +233,8 @@ export function renderGame(state, roomId, myId, isHost, handlers) {
       <div class="summary-table">
         ${s.rows.map((r) => `
           <div class="summary-row ${r.payout > 0 ? "win" : ""}">
-            <span>${r.isWinner ? "🏆 " : ""}${r.name} (G:${r.gamblerPower} + ข้างกอง:${r.sideValue})</span>
-            <span>รวม ${r.adjustedTotal} • ${r.payout > 0 ? `🪙 +${r.payout}` : "0"}</span>
+            <span>${r.isWinner ? "🏆 " : ""}${r.name} (G×${r.gamblerCount ?? "-"}:${r.gamblerPower} + ข้างกอง:${r.sideValue})</span>
+            <span>แต้มรวม ${r.adjustedTotal} • ${r.payout > 0 ? `🪙 +${r.payout}` : "0"}</span>
           </div>
         `).join("")}
       </div>

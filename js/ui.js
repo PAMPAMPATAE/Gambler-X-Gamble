@@ -1,5 +1,5 @@
-import { SIDE_DECK_VALUES, GAMBLER_ROSTER } from "./constants.js?v=34";
-import { getSideStockCounts } from "./game-engine.js?v=34";
+import { SIDE_DECK_VALUES, GAMBLER_ROSTER } from "./constants.js?v=35";
+import { getSideStockCounts } from "./game-engine.js?v=35";
 
 export function renderLobby(room, roomId, myId) {
   document.getElementById("lobby-view").classList.remove("hidden");
@@ -34,8 +34,8 @@ export function renderGame(state, roomId, myId, isHost, handlers) {
   const phaseLabel = {
     setup_draft: "เซ็ตอัป: เลือก Gambler 1–3 (2 ใบ)",
     buy_or_flip: "เฟส 1: ซื้อ / สลับโหมด Gambler",
-    fold_submit: "เฟส 2: หมอบการ์ดข้างกอง (หัวหน้ารอบเปิด)",
-    reveal_payout: "เฟส 3–4: เปิดผลและจ่ายเงินจากแบงก์",
+    fold_submit: "เฟส 2: หมอบการ์ดข้างกอง",
+    reveal_payout: "เฟส 3–4: เปิดผลและจ่ายเงิน",
     gameover: "จบเกม"
   }[state.phase] || state.phase;
 
@@ -43,7 +43,12 @@ export function renderGame(state, roomId, myId, isHost, handlers) {
   document.getElementById("phase-indicator").textContent = phaseLabel;
   document.getElementById("bank-indicator").textContent = `แบงก์: ${state.bank} 🪙 • เป้า: ${state.winCoins} 🪙`;
 
-  // Setup Draft Panel
+  const banner = document.getElementById("phase-banner");
+  banner.textContent = state.bannerText || phaseLabel;
+  banner.style.animation = "none";
+  void banner.offsetWidth;
+  banner.style.animation = "phaseSlide 0.55s ease";
+
   const draftPanel = document.getElementById("draft-panel");
   if (state.phase === "setup_draft") {
     draftPanel.classList.remove("hidden");
@@ -67,46 +72,73 @@ export function renderGame(state, roomId, myId, isHost, handlers) {
     draftPanel.classList.add("hidden");
   }
 
-  // Side Deck stock
   const counts = getSideStockCounts(state);
   document.getElementById("side-stock-grid").innerHTML = SIDE_DECK_VALUES.map((v) =>
     `<div class="side-pill ${v < 0 ? "neg" : "pos"}">${v > 0 ? `+${v}` : v} • เหลือ ${counts[v] ?? 0}</div>`
   ).join("");
+
+  // Detailed Gambler 0-9 Roster
+  const rosterEl = document.getElementById("gambler-roster-grid");
+  rosterEl.innerHTML = "";
+  GAMBLER_ROSTER.forEach((g) => {
+    const remaining = state.gamblerDeck.filter((c) => c.rank === g.rank).length;
+    const card = document.createElement("button");
+    card.type = "button";
+    card.className = `gambler-detail-card ${state.selectedGamblerRank === g.rank ? "selected" : ""}`;
+    card.style.background = g.bg;
+    card.innerHTML = `
+      <div class="g-top"><span>${g.rank}</span><span>${g.tag}</span></div>
+      <div class="g-title">${g.title}</div>
+      <div class="g-stats"><span>ปกติ ${g.normalPower}</span><span>พลิก ${g.flipPower}</span><span>ราคา ${g.cost}🪙</span></div>
+      <div class="g-effect">${g.effect}</div>
+      <div class="g-stock">ในกอง: ${remaining}/4</div>
+    `;
+    card.onclick = () => handlers.onSelectGamblerRank(g.rank);
+    rosterEl.appendChild(card);
+  });
 
   // Players
   const playersEl = document.getElementById("players-grid");
   playersEl.innerHTML = "";
   state.playerOrder.forEach((pid, idx) => {
     const p = state.players[pid];
+    const isWinner = (state.lastRoundWinners || []).includes(pid);
     const seat = document.createElement("div");
-    seat.className = `boss-seat ${pid === activeId && state.phase !== "gameover" ? "active-turn" : ""}`;
+    seat.className = `boss-seat ${pid === activeId && state.phase !== "gameover" ? "active-turn" : ""} ${isWinner ? "winner-glow" : ""}`;
+
     const gChips = p.gamblers.map((g) =>
-      `<span class="gambler-chip" style="background:${g.bg}">G${g.rank} (${g.flipped ? `Flip ${g.flipPower}` : `Norm ${g.normalPower}`})</span>`
+      `<button type="button" class="gambler-chip ${g.flipped ? "flipped" : ""}" style="background:${g.bg}" title="${g.effect}">` +
+      `G${g.rank} ${g.title} • ${g.flipped ? `พลิก ${g.flipPower}` : `ปกติ ${g.normalPower}`}</button>`
     ).join("");
+
     const sub = p.submittedCard
-      ? `<span class="side-card-chip ${p.submittedCard.revealed ? "" : "face-down"}">${
-          p.submittedCard.revealed ? `ลง ${p.submittedCard.card.value}` : "คว่ำอยู่"
+      ? `<span class="side-card-chip ${p.submittedCard.revealed ? "revealed" : "face-down"}">${
+          p.submittedCard.revealed ? `เปิด ${p.submittedCard.card.value > 0 ? `+${p.submittedCard.card.value}` : p.submittedCard.card.value}` : "คว่ำอยู่"
         }</span>`
       : `<span class="side-card-chip">ยังไม่ลง</span>`;
+
     seat.innerHTML = `
       <div class="boss-head"><span>${idx === state.leadIndex ? "👑 " : ""}${p.name}${pid === myId ? " ★" : ""}</span><span>🪙 ${p.coins}</span></div>
       <div class="chip-row">Gambler: ${gChips || "-"}</div>
       <div class="chip-row">การ์ดรอบนี้: ${sub}</div>
     `;
+
+    seat.querySelectorAll(".gambler-chip").forEach((chipEl, gIdx) => {
+      chipEl.onclick = () => handlers.onToggleFlip(pid, p.gamblers[gIdx].id);
+    });
     playersEl.appendChild(seat);
   });
 
   document.getElementById("turn-status").textContent =
     `${isMyTurn ? "🟢 ตาของคุณ" : `ตา: ${state.players[activeId]?.name}`} — มือคุณมี ${(me?.hand || []).map((c) => `[${c.value}]`).join(" ")}`;
 
-  // Hand buttons (submit side card in fold_submit)
   const handBar = document.getElementById("hand-bar");
   handBar.innerHTML = "";
   (me?.hand || []).forEach((c) => {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "hand-btn";
-    btn.textContent = `ลงการ์ดข้างกอง [${c.value}]`;
+    btn.textContent = `หมอบการ์ดข้างกอง [${c.value > 0 ? `+${c.value}` : c.value}]`;
     btn.disabled = state.phase !== "fold_submit" || !isMyTurn || Boolean(me.submittedCard);
     btn.onclick = () => handlers.onSubmitSide(c.id);
     handBar.appendChild(btn);
@@ -114,7 +146,7 @@ export function renderGame(state, roomId, myId, isHost, handlers) {
 
   const buyBtn = document.getElementById("btn-buy-gambler");
   buyBtn.disabled = state.phase !== "buy_or_flip";
-  buyBtn.onclick = () => handlers.onBuyGambler(myId, 1);
+  buyBtn.onclick = () => handlers.onBuyGambler(myId, state.selectedGamblerRank ?? 1);
 
   const flipBtn = document.getElementById("btn-flip-mode");
   flipBtn.disabled = state.phase !== "buy_or_flip" || !(me?.gamblers?.length);

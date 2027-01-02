@@ -1,22 +1,161 @@
 export const WIN_COINS = 20;
 export const STARTING_CHIPS = 3;
 export const STARTING_BANK = 120;
-export const COPIES_PER_GAMBLER = 4;
 export const COPIES_PER_SIDE_VALUE = 4;
 
 export const SIDE_DECK_VALUES = [-1, 0, 1, 2, 3];
 
 export const GAMBLER_ROSTER = [
-  { rank: 0, title: "คุณยายแมว",     bg: "#fde68a", normalPower: 0, flipPower: 1, cost: 0,  tag: "เงื่อนไข 0", effect: "ใช้ได้เมื่อถือ 0 เหรียญ; โหมดพลิก +1" },
-  { rank: 1, title: "ลุงมื้อเที่ยง",  bg: "#fdba74", normalPower: 3, flipPower: 5, cost: 1,  tag: "แต้ม 8",    effect: "พลังปกติ 3 / พลิกโหมดเป็น 5" },
-  { rank: 2, title: "สาวป้ายรอ",    bg: "#f9a8d4", normalPower: 2, flipPower: 4, cost: 1,  tag: "แต้ม 7",    effect: "พลังปกติ 2 / พลิกโหมดเป็น 4" },
-  { rank: 3, title: "ชายสูทกระเป๋า", bg: "#7dd3fc", normalPower: 2, flipPower: 4, cost: 1,  tag: "แต้ม 6",    effect: "พลังปกติ 2 / พลิกโหมดเป็น 4" },
-  { rank: 4, title: "มาดามร่ม",      bg: "#cbd5e1", normalPower: 4, flipPower: 6, cost: 2,  tag: "WIN! / 10", effect: "พลังปกติ 4 / พลิกโหมดเป็น 6" },
-  { rank: 5, title: "คาวบอย",        bg: "#86efac", normalPower: 3, flipPower: 5, cost: 2,  tag: "GET 2",     effect: "พลังปกติ 3 / พลิกโหมดเป็น 5" },
-  { rank: 6, title: "ชาวไร่",         bg: "#f0abfc", normalPower: 4, flipPower: 6, cost: 2,  tag: "GET 2",     effect: "พลังปกติ 4 / พลิกโหมดเป็น 6" },
-  { rank: 7, title: "ตากล้อง",        bg: "#fcd34d", normalPower: 5, flipPower: 7, cost: 3,  tag: "GET 2",     effect: "พลังปกติ 5 / พลิกโหมดเป็น 7" },
-  { rank: 8, title: "มาดามเงา",      bg: "#d6d3d1", normalPower: 5, flipPower: 7, cost: 3,  tag: "GET 3",     effect: "พลังปกติ 5 / พลิกโหมดเป็น 7" },
-  { rank: 9, title: "เจ้าพ่อสูทขาว", bg: "#fde047", normalPower: 6, flipPower: 8, cost: 3,  tag: "GET 3",     effect: "พลังปกติ 6 / พลิกโหมดเป็น 8" }
+  {
+    rank: 0,
+    title: "คุณยายแมว",
+    bg: "#fde68a",
+    qty: 4,
+    sideBonus: -1,
+    normalChips: 0,
+    flipFree: true,
+    flipChips: 10,
+    instantWinOnFlip: false,
+    cost: 0,
+    onlyWhenZeroCoins: true,
+    tag: "0 เหรียญเท่านั้น",
+    effect: "ซื้อได้เฉพาะตอนมี 0 🪙 • แถมข้างกอง -1 • พลิกฟรี • พลิกแล้วได้ 10 🪙"
+  },
+  {
+    rank: 1,
+    title: "ลุงมื้อเที่ยง",
+    bg: "#fdba74",
+    qty: 6,
+    sideBonus: null,
+    normalChips: 3,
+    flipFree: false,
+    flipChips: 8,
+    instantWinOnFlip: false,
+    cost: 1,
+    onlyWhenZeroCoins: false,
+    tag: "1 🪙",
+    effect: "ไม่แถมข้างกอง • ปกติได้ 3 🪙 • พลิกแล้วได้ 8 🪙"
+  },
+  {
+    rank: 2,
+    title: "สาวป้ายรอ",
+    bg: "#f9a8d4",
+    qty: 6,
+    sideBonus: null,
+    normalChips: 2,
+    flipFree: false,
+    flipChips: 7,
+    instantWinOnFlip: false,
+    cost: 1,
+    onlyWhenZeroCoins: false,
+    tag: "1 🪙",
+    effect: "ไม่แถมข้างกอง • ปกติได้ 2 🪙 • พลิกแล้วได้ 7 🪙"
+  },
+  {
+    rank: 3,
+    title: "ชายสูทกระเป๋า",
+    bg: "#7dd3fc",
+    qty: 6,
+    sideBonus: null,
+    normalChips: 2,
+    flipFree: false,
+    flipChips: 6,
+    instantWinOnFlip: false,
+    cost: 1,
+    onlyWhenZeroCoins: false,
+    tag: "1 🪙",
+    effect: "ไม่แถมข้างกอง • ปกติได้ 2 🪙 • พลิกแล้วได้ 6 🪙"
+  },
+  {
+    rank: 4,
+    title: "มาดามร่ม",
+    bg: "#cbd5e1",
+    qty: 1,
+    sideBonus: null,
+    normalChips: 0,
+    flipFree: true,
+    flipChips: 0,
+    instantWinOnFlip: true,
+    cost: 10,
+    onlyWhenZeroCoins: false,
+    tag: "WIN! / 10 🪙",
+    effect: "ไม่แถมข้างกอง • พลิกฟรี • พลิกแล้ว Win!"
+  },
+  {
+    rank: 5,
+    title: "คาวบอย",
+    bg: "#86efac",
+    qty: 4,
+    sideBonus: 2,
+    normalChips: 3,
+    flipFree: false,
+    flipChips: 6,
+    instantWinOnFlip: false,
+    cost: 2,
+    onlyWhenZeroCoins: false,
+    tag: "2 🪙 • +2",
+    effect: "แถมข้างกอง +2 • ปกติได้ 3 🪙 • พลิกแล้วได้ 6 🪙"
+  },
+  {
+    rank: 6,
+    title: "ชาวไร่",
+    bg: "#f0abfc",
+    qty: 4,
+    sideBonus: 2,
+    normalChips: 4,
+    flipFree: false,
+    flipChips: 7,
+    instantWinOnFlip: false,
+    cost: 2,
+    onlyWhenZeroCoins: false,
+    tag: "2 🪙 • +2",
+    effect: "แถมข้างกอง +2 • ปกติได้ 4 🪙 • พลิกแล้วได้ 7 🪙"
+  },
+  {
+    rank: 7,
+    title: "ตากล้อง",
+    bg: "#fcd34d",
+    qty: 4,
+    sideBonus: 2,
+    normalChips: 5,
+    flipFree: false,
+    flipChips: 8,
+    instantWinOnFlip: false,
+    cost: 2,
+    onlyWhenZeroCoins: false,
+    tag: "2 🪙 • +2",
+    effect: "แถมข้างกอง +2 • ปกติได้ 5 🪙 • พลิกแล้วได้ 8 🪙"
+  },
+  {
+    rank: 8,
+    title: "มาดามเงา",
+    bg: "#d6d3d1",
+    qty: 1,
+    sideBonus: 3,
+    normalChips: 0,
+    flipFree: true,
+    flipChips: 0,
+    instantWinOnFlip: true,
+    cost: 10,
+    onlyWhenZeroCoins: false,
+    tag: "WIN! / 10 🪙",
+    effect: "แถมข้างกอง +3 • พลิกฟรี • พลิกแล้ว Win!"
+  },
+  {
+    rank: 9,
+    title: "เจ้าพ่อสูทขาว",
+    bg: "#fde047",
+    qty: 4,
+    sideBonus: 3,
+    normalChips: 6,
+    flipFree: false,
+    flipChips: 10,
+    instantWinOnFlip: false,
+    cost: 3,
+    onlyWhenZeroCoins: false,
+    tag: "3 🪙 • +3",
+    effect: "แถมข้างกอง +3 • ปกติได้ 6 🪙 • พลิกแล้วได้ 10 🪙"
+  }
 ];
 
 export function shuffle(arr) {
@@ -31,15 +170,20 @@ export function shuffle(arr) {
 export function buildGamblerDeck() {
   const deck = [];
   GAMBLER_ROSTER.forEach((g) => {
-    for (let i = 0; i < COPIES_PER_GAMBLER; i++) {
+    for (let i = 0; i < g.qty; i++) {
       deck.push({
         id: `g_${g.rank}_${i}_${Math.random().toString(36).slice(2, 6)}`,
         rank: g.rank,
         title: g.title,
         bg: g.bg,
-        normalPower: g.normalPower,
-        flipPower: g.flipPower,
+        qty: g.qty,
+        sideBonus: g.sideBonus,
+        normalChips: g.normalChips,
+        flipFree: g.flipFree,
+        flipChips: g.flipChips,
+        instantWinOnFlip: g.instantWinOnFlip,
         cost: g.cost,
+        onlyWhenZeroCoins: g.onlyWhenZeroCoins,
         tag: g.tag,
         effect: g.effect,
         flipped: false

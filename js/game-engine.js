@@ -33,7 +33,7 @@ export function createInitialGameState(playerOrder, playerNames) {
   });
 
   return {
-    phase: "setup_draft",
+    phase: "setup_draft", // setup_draft -> buy_or_flip -> fold_submit -> round_summary -> gameover
     round: 1,
     leadIndex: 0,
     turnIndex: 0,
@@ -47,10 +47,10 @@ export function createInitialGameState(playerOrder, playerNames) {
     draftPicks: {},
     selectedGamblerRank: 1,
     buyTurnActionsLeft: 1,
-    lastRoundWinners: [],
-    lastPayouts: {}, // playerId -> delta chips received from bank/fumble
-    lastTransfers: [], // [{ from, to, amount }]
     simultaneousFlipActive: false,
+    lastPayouts: {},
+    lastTransfers: [],
+    roundSummary: null,
     bannerText: "เซ็ตอัป: เลือก Gambler 1–3 คนละ 2 ใบ (ห้ามซ้ำ)",
     winnerIds: [],
     log: [
@@ -91,6 +91,7 @@ export function draftGamblerCard(state, playerId, rank) {
   if (picks.length >= 2) {
     const nextIdx = next.turnIndex + 1;
     if (nextIdx >= next.playerOrder.length) {
+      // รอบ 1 ข้ามเฟสซื้อ/พลิก เพราะนับการเลือก Gambler ตอนเซ็ตอัปเป็นเฟสนี้แล้ว
       next.phase = "fold_submit";
       next.turnIndex = next.leadIndex;
       next.bannerText = "รอบที่ 1 ข้ามเฟสซื้อ/สลับ → เข้าสู่เฟสหมอบการ์ดข้างกอง";
@@ -100,6 +101,93 @@ export function draftGamblerCard(state, playerId, rank) {
     }
   }
   return next;
+}
+
+function buildRoundSummaryAndPayout(next) {
+  next.lastPayouts = {};
+  next.lastTransfers = [];
+
+  const rows = [];
+  let maxTotal = -Infinity;
+
+  next.playerOrder.forEach((id) => {
+    const p = next.players[id];
+    if (p.submittedCard) p.submittedCard.revealed = true;
+    const gPower = p.gamblers.reduce((sum, g) => sum + (g.flipped ? g.flipChips : g.normalChips), 0);
+    const sVal = p.submittedCard ? p.submittedCard.card.value : 0;
+    const total = gPower + sVal;
+    if (total > maxTotal) maxTotal = total;
+    rows.push({
+      id,
+      name: p.name,
+      gamblerPower: gPower,
+      sideValue: sVal,
+      total,
+      payout: 0
+    });
+  });
+
+  const matchedIds = maxTotal > 0
+    ? rows.filter((r) => r.total === maxTotal).map((r) => r.id)
+    : [];
+
+  let note = "";
+  let instantWinIds = [];
+
+  if (matchedIds.length === 0) {
+    const richestId = [...next.playerOrder].sort((a, b) => next.players[b].coins - next.players[a].coins)[0];
+    const richest = next.players[richestId];
+    const half = Math.floor((richest?.coins || 0) / 2);
+    if (richest && half > 0) {
+      richest.coins -= half;
+      next.fumbleStock += half;
+      next.lastTransfers.push({ from: "fumble", to: richestId, amount: half, isDividend: true });
+      note = `ไม่ตรงเงื่อนไข! ${richest.name} (รวยสุด) แบ่งชิป /2 = ${half} 🪙 เข้า Fumble Stock`;
+      next.log.unshift(`📉 ${note}`);
+    } else {
+      note = "ไม่ตรงเงื่อนไขรอบนี้ และไม่มีชิปให้แบ่งเข้า Fumble Stock";
+    }
+  } else {
+    instantWinIds = matchedIds.filter((id) => next.players[id].gamblers.some((g) => g.flipped && g.instantWinOnFlip));
+    const reward = Math.min(next.bank, 3);
+    const share = Math.floor(reward / matchedIds.length);
+    next.bank -= share * matchedIds.length;
+    matchedIds.forEach((id) => {
+      next.players[id].coins += share;
+      next.lastPayouts[id] = (next.lastPayouts[id] || 0) + share;
+      next.lastTransfers.push({ from: "bank", to: id, amount: share });
+    });
+    note = `${matchedIds.map((id) => next.players[id].name).join(", ")} ได้รับคนละ ${share} 🪙 จากแบงก์`;
+    next.log.unshift(`🏆 สรุปรอบ ${next.round}: ${note}`);
+  }
+
+  const nPlayers = next.playerOrder.length;
+  if (next.fumbleStock >= nPlayers) {
+    const each = Math.floor(next.fumbleStock / nPlayers);
+    next.fumbleStock -= each * nPlayers;
+    next.playerOrder.forEach((id) => {
+      next.players[id].coins += each;
+      next.lastPayouts[id] = (next.lastPayouts[id] || 0) + each;
+      next.lastTransfers.push({ from: "fumble", to: id, amount: each });
+    });
+    note += ` • แจก Fumble Stock คนละ ${each} 🪙 (เหลือ ${next.fumbleStock} 🪙)`;
+    next.log.unshift(`🎁 แจก Fumble Stock คนละ ${each} 🪙 (เหลือ ${next.fumbleStock} 🪙)`);
+  }
+
+  rows.forEach((r) => {
+    r.payout = next.lastPayouts[r.id] || 0;
+    r.isWinner = matchedIds.includes(r.id);
+  });
+
+  next.roundSummary = {
+    round: next.round,
+    rows,
+    note,
+    instantWinIds
+  };
+  next.phase = "round_summary";
+  next.simultaneousFlipActive = true;
+  next.bannerText = `📊 สรุปรอบที่ ${next.round} — ตรวจสอบผลและรอปุ่มเริ่มเฟสซื้อ/พลิกรอบใหม่`;
 }
 
 export function submitSideCard(state, playerId, cardId) {
@@ -120,14 +208,7 @@ export function submitSideCard(state, playerId, cardId) {
   next.log.unshift(isLead ? `👁️ ${p.name} เปิดการ์ดข้างกอง [${card.value}]` : `🤫 ${p.name} หมอบการ์ดข้างกองคว่ำไว้`);
 
   if (next.playerOrder.every((id) => Boolean(next.players[id].submittedCard))) {
-    // Flip all submitted cards at the same time
-    next.playerOrder.forEach((id) => {
-      if (next.players[id].submittedCard) next.players[id].submittedCard.revealed = true;
-    });
-    next.phase = "reveal_payout";
-    next.simultaneousFlipActive = true;
-    next.bannerText = "🔄 เปิดไพ่พร้อมกันทุกคน! กด 'เปิดผล / ถัดไป' เพื่อจ่ายชิป";
-    next.log.unshift("🔄 ทุกคนหมอบครบ — เปิดการ์ดข้างกองพร้อมกัน!");
+    buildRoundSummaryAndPayout(next);
   } else {
     next.turnIndex = (next.turnIndex + 1) % next.playerOrder.length;
   }
@@ -171,7 +252,7 @@ export function buyGamblerForPlayer(state, playerId, rank) {
     }
   }
 
-  next.bannerText = `🛒 ${p.name} ซื้อ Gambler ${rank} (1 ใบ/เทิร์น) — เปลี่ยนเทิร์น`;
+  next.bannerText = `🛒 ${p.name} ซื้อ Gambler ${rank} (1 ใบ/เทิร์น)`;
   next.log.unshift(`🛒 ${p.name} ซื้อ Gambler [${rank}] ราคา ${info.cost} 🪙`);
   advanceBuyTurn(next);
   return next;
@@ -194,7 +275,7 @@ export function toggleGamblerMode(state, playerId, gamblerId) {
     return next;
   }
 
-  next.bannerText = `🔀 ${p.name} พลิก Gambler ${card.rank} (1 ใบ/เทิร์น) — เปลี่ยนเทิร์น`;
+  next.bannerText = `🔀 ${p.name} พลิก Gambler ${card.rank} (1 ใบ/เทิร์น)`;
   next.log.unshift(`🔀 ${p.name} พลิก Gambler [${card.rank}]`);
   advanceBuyTurn(next);
   return next;
@@ -209,106 +290,51 @@ export function passBuyTurn(state, playerId) {
   return next;
 }
 
-export function advancePhase(state) {
+export function continueFromRoundSummary(state) {
   const next = JSON.parse(JSON.stringify(state));
+  if (next.phase !== "round_summary") return next;
+
   next.simultaneousFlipActive = false;
+  next.lastPayouts = {};
+  next.lastTransfers = [];
 
-  if (next.phase === "reveal_payout") {
-    next.lastPayouts = {};
-    next.lastTransfers = [];
-    next.lastRoundWinners = [];
-
-    const totals = {};
-    next.playerOrder.forEach((id) => {
-      const p = next.players[id];
-      if (p.submittedCard) p.submittedCard.revealed = true;
-      const gPower = p.gamblers.reduce((sum, g) => sum + (g.flipped ? g.flipChips : g.normalChips), 0);
-      const sVal = p.submittedCard ? p.submittedCard.card.value : 0;
-      totals[id] = gPower + sVal;
-    });
-
-    const maxTotal = Math.max(...Object.values(totals));
-    // Check if any player matches a positive summary target; if all <= 0, treat as no-match dividend
-    const matched = maxTotal > 0
-      ? next.playerOrder.filter((id) => totals[id] === maxTotal)
-      : [];
-
-    if (matched.length === 0) {
-      // No-match rule: richest player divides chips by 2 into Fumble Stock
-      const richestId = [...next.playerOrder].sort((a, b) => next.players[b].coins - next.players[a].coins)[0];
-      const richest = next.players[richestId];
-      const half = Math.floor((richest?.coins || 0) / 2);
-      if (richest && half > 0) {
-        richest.coins -= half;
-        next.fumbleStock += half;
-        next.lastTransfers.push({ from: richest.name, to: "Fumble Stock", amount: half });
-        next.log.unshift(`📉 ไม่ตรงเงื่อนไข! ${richest.name} (รวยสุด) แบ่งชิป /2 = ${half} 🪙 เข้า Fumble Stock`);
-      }
-    } else {
-      const instantChamp = matched.find((id) => next.players[id].gamblers.some((g) => g.flipped && g.instantWinOnFlip));
-      if (instantChamp) {
-        next.phase = "gameover";
-        next.winnerIds = [instantChamp];
-        next.bannerText = `👑 ${next.players[instantChamp].name} ชนะทันทีจาก Gambler WIN!`;
-        return next;
-      }
-
-      const reward = Math.min(next.bank, 3);
-      const share = Math.floor(reward / matched.length);
-      next.bank -= share * matched.length;
-      matched.forEach((id) => {
-        next.players[id].coins += share;
-        next.lastPayouts[id] = (next.lastPayouts[id] || 0) + share;
-        next.lastTransfers.push({ from: "แบงก์", to: next.players[id].name, amount: share });
-      });
-      next.lastRoundWinners = matched;
-      next.log.unshift(`🏆 สรุปรอบ ${next.round}: ${matched.map((id) => next.players[id].name).join(", ")} รับ ${share} 🪙 จากแบงก์`);
-    }
-
-    // Fumble Stock distribution when >= player count
-    const nPlayers = next.playerOrder.length;
-    if (next.fumbleStock >= nPlayers) {
-      const each = Math.floor(next.fumbleStock / nPlayers);
-      const totalDist = each * nPlayers;
-      next.fumbleStock -= totalDist;
-      next.playerOrder.forEach((id) => {
-        next.players[id].coins += each;
-        next.lastPayouts[id] = (next.lastPayouts[id] || 0) + each;
-        next.lastTransfers.push({ from: "Fumble Stock", to: next.players[id].name, amount: each });
-      });
-      next.log.unshift(`🎁 Fumble Stock แจกจ่ายคนละ ${each} 🪙 (เหลือในกอง ${next.fumbleStock} 🪙)`);
-    }
-
-    // Refill side cards & clear submissions
-    next.playerOrder.forEach((id) => {
-      const p = next.players[id];
-      if (p.hand.length < 2 && next.sideDeck.length > 0) p.hand.push(next.sideDeck.pop());
-      p.submittedCard = null;
-    });
-
-    const champs = next.playerOrder.filter((id) => next.players[id].coins >= next.winCoins);
-    if (champs.length > 0) {
-      next.phase = "gameover";
-      next.winnerIds = champs;
-      return next;
-    }
-
-    next.round += 1;
-    next.leadIndex = (next.leadIndex + 1) % next.playerOrder.length;
-    next.turnIndex = next.leadIndex;
-    next.buyTurnActionsLeft = 1;
-    next.phase = "buy_or_flip";
-    next.bannerText = `🛒 รอบที่ ${next.round} เฟสซื้อ/พลิก: ซื้อหรือพลิกได้ 1 ใบต่อเทิร์น`;
-    next.log.unshift(`🛒 รอบที่ ${next.round} เฟสซื้อ/พลิก (1 ใบ/เทิร์น)`);
+  const instantWins = next.roundSummary?.instantWinIds || [];
+  const coinChamps = next.playerOrder.filter((id) => next.players[id].coins >= next.winCoins);
+  const champs = [...new Set([...instantWins, ...coinChamps])];
+  if (champs.length > 0) {
+    next.phase = "gameover";
+    next.winnerIds = champs;
+    next.roundSummary = null;
     return next;
   }
 
+  next.playerOrder.forEach((id) => {
+    const p = next.players[id];
+    if (p.hand.length < 2 && next.sideDeck.length > 0) p.hand.push(next.sideDeck.pop());
+    p.submittedCard = null;
+  });
+
+  next.roundSummary = null;
+  next.round += 1;
+  next.leadIndex = (next.leadIndex + 1) % next.playerOrder.length;
+  next.turnIndex = next.leadIndex;
+  next.buyTurnActionsLeft = 1;
+  next.phase = "buy_or_flip";
+  next.bannerText = `🛒 รอบที่ ${next.round} เฟสซื้อ/พลิก: ซื้อหรือพลิกได้ 1 ใบต่อเทิร์น`;
+  next.log.unshift(`🛒 เริ่มรอบที่ ${next.round} เฟสซื้อ/พลิก`);
+  return next;
+}
+
+export function advancePhase(state) {
+  const next = JSON.parse(JSON.stringify(state));
   if (next.phase === "buy_or_flip") {
     next.phase = "fold_submit";
     next.turnIndex = next.leadIndex;
     next.lastPayouts = {};
     next.lastTransfers = [];
     next.bannerText = `🃏 รอบที่ ${next.round}: หมอบการ์ดข้างกอง (หัวหน้ารอบเปิดหงาย)`;
+  } else if (next.phase === "round_summary") {
+    return continueFromRoundSummary(next);
   }
   return next;
 }

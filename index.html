@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ภารกิจปิดคาสิโน — Gambler × Gamble</title>
-  <link rel="stylesheet" href="css/styles.css?v=34" />
+  <link rel="stylesheet" href="css/styles.css?v=35" />
 </head>
 <body class="theme-dark">
   <header class="topbar">
@@ -24,7 +24,7 @@
       </div>
       <div class="form-row">
         <label for="room-code">รหัสห้อง (เว้นว่างเพื่อสร้างใหม่)</label>
-        <input id="room-code" type="text" placeholder="เช่น GXG34" maxlength="8" style="text-transform:uppercase" />
+        <input id="room-code" type="text" placeholder="เช่น GXG35" maxlength="8" style="text-transform:uppercase" />
       </div>
       <div class="btn-group">
         <button id="btn-create" class="btn primary">สร้างห้อง</button>
@@ -64,7 +64,10 @@
         <span id="bank-indicator" class="pill-pot">แบงก์: 120 🪙 • เป้า: 20 🪙</span>
       </div>
 
-      <!-- Setup Draft Panel (2 distinct Gambler cards from 1-3) -->
+      <!-- Animated Phase Banner -->
+      <div id="phase-banner" class="phase-banner">กำลังเตรียมโต๊ะ...</div>
+
+      <!-- Setup Draft Panel -->
       <section id="draft-panel" class="draft-panel hidden">
         <h3>เลือก Gambler เริ่มต้นคนละ 2 ใบ (ห้ามเลขซ้ำ เช่น ห้าม 1 กับ 1)</h3>
         <div id="draft-status" class="turn-status"></div>
@@ -77,6 +80,12 @@
         <div id="side-stock-grid" class="side-stock-grid"></div>
       </section>
 
+      <!-- Detailed Gambler 0-9 Roster -->
+      <section class="roster-panel">
+        <h3>ทำเนียบ Gambler (0–9 × 4 ใบ) — คลิกเพื่อเลือกซื้อในเฟส 1</h3>
+        <div id="gambler-roster-grid" class="roster-grid"></div>
+      </section>
+
       <!-- Players Table -->
       <section id="players-grid" class="players-grid"></section>
 
@@ -85,9 +94,9 @@
         <div id="turn-status" class="turn-status"></div>
         <div id="hand-bar" class="hand-bar"></div>
         <div class="action-buttons">
-          <button id="btn-buy-gambler" class="btn secondary">ซื้อ Gambler (1–3)</button>
+          <button id="btn-buy-gambler" class="btn secondary">ซื้อ Gambler ที่เลือก</button>
           <button id="btn-flip-mode" class="btn secondary">สลับโหมด Gambler</button>
-          <button id="btn-next-phase" class="btn primary">ข้าม/จบเฟส</button>
+          <button id="btn-next-phase" class="btn primary">จบเฟส / เปิดผล</button>
         </div>
       </section>
 
@@ -102,6 +111,6 @@
     <div id="modal-content" class="modal-box"></div>
   </div>
 
-  <script type="module" src="js/main.js?v=34"></script>
+  <script type="module" src="js/main.js?v=35"></script>
 </body>
 </html>
